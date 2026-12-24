@@ -2,22 +2,44 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AlertTriangle,
+  Activity,
+  AlertCircle,
+  BarChart3,
   CheckCircle2,
   Clock,
   FolderKanban,
-  ListChecks,
   Play,
   Plus,
+  Target,
+  TrendingUp,
   Users,
 } from 'lucide-react';
 import { analyticsApi, projectsApi, tasksApi, usersApi } from '../api/services';
+import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
 import { ProjectStatusBadge, PriorityBadge, TaskStatusBadge } from '../components/Badges';
+import { HorizontalBarList, StatusDonutChart } from '../components/Charts';
 import { ErrorAlert, LoadingState, ProgressBar, StatCard, SuccessAlert } from '../components/UI';
 import { formatDate } from '../utils/format';
 
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good Morning';
+  if (hour < 17) return 'Good Afternoon';
+  return 'Good Evening';
+}
+
+function getTodayLabel() {
+  return new Date().toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
 export function AdminDashboardPage() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState('');
   const [actionError, setActionError] = useState('');
@@ -53,12 +75,30 @@ export function AdminDashboardPage() {
   const p = projectStats.data;
   const t = dashboardStats.data;
 
+  const totalTasks = t?.totalTasks ?? 0;
+  const completionRate = totalTasks > 0 ? Math.round(((t?.completedTasks ?? 0) / totalTasks) * 100) : 0;
+
+  const taskSegments = [
+    { label: 'To Do', value: t?.pendingTasks ?? 0, color: '#64748b' },
+    { label: 'In Progress', value: t?.inProgressTasks ?? 0, color: '#ea580c' },
+    { label: 'In Review', value: t?.inReviewTasks ?? 0, color: '#f59e0b' },
+    { label: 'Completed', value: t?.completedTasks ?? 0, color: '#059669' },
+  ];
+
+  const projectBars = [
+    { label: 'Planned', value: p?.plannedProjects ?? 0, total: p?.totalProjects ?? 0, color: '#64748b' },
+    { label: 'Active', value: p?.activeProjects ?? 0, total: p?.totalProjects ?? 0, color: '#ea580c' },
+    { label: 'On Hold', value: p?.onHoldProjects ?? 0, total: p?.totalProjects ?? 0, color: '#f59e0b' },
+    { label: 'Completed', value: p?.completedProjects ?? 0, total: p?.totalProjects ?? 0, color: '#059669' },
+    { label: 'Cancelled', value: p?.cancelledProjects ?? 0, total: p?.totalProjects ?? 0, color: '#dc2626' },
+  ];
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Admin Dashboard</h1>
-          <p className="page-subtitle">Platform-wide metrics across users, projects, and task workflows.</p>
+          <h1 className="page-title">{getGreeting()}, {user?.firstName || 'Admin'}</h1>
+          <p className="page-subtitle">{getTodayLabel()}</p>
         </div>
         <div className="header-actions">
           <button
@@ -66,7 +106,7 @@ export function AdminDashboardPage() {
             onClick={() => runOverdueMutation.mutate()}
             disabled={runOverdueMutation.isPending}
           >
-            <Play size={15} /> {runOverdueMutation.isPending ? 'Scanning...' : 'Run Overdue Scan'}
+            <Play size={14} /> {runOverdueMutation.isPending ? 'Scanning...' : 'Overdue Scan'}
           </button>
           <Link to="/projects/new" className="btn btn-primary">
             <Plus size={15} /> New Project
@@ -77,13 +117,112 @@ export function AdminDashboardPage() {
       <SuccessAlert message={feedback} />
       <ErrorAlert message={actionError || userStats.error?.message || projectStats.error?.message || dashboardStats.error?.message} />
 
-      <div className="stats-grid">
-        <StatCard label="Total Projects" value={p?.totalProjects} hint={`${p?.activeProjects ?? 0} active · ${p?.completedProjects ?? 0} completed`} icon={FolderKanban} />
-        <StatCard label="Total Users" value={u?.totalUsers} hint={`${u?.activeUsers ?? 0} active · ${u?.projectManagers ?? 0} PMs`} icon={Users} iconBg="#eff6ff" iconColor="#2563eb" />
-        <StatCard label="Total Tasks" value={t?.totalTasks} hint={`${t?.pendingTasks ?? 0} pending · ${t?.inProgressTasks ?? 0} in progress`} icon={ListChecks} iconBg="#f5f3ff" iconColor="#7c3aed" />
-        <StatCard label="In Review" value={t?.inReviewTasks} hint="Awaiting manager approval" icon={Clock} iconBg="#fffbeb" iconColor="#d97706" />
-        <StatCard label="Completed Tasks" value={t?.completedTasks} hint="Approved deliverables" icon={CheckCircle2} iconBg="#ecfdf5" iconColor="#059669" />
-        <StatCard label="Overdue Tasks" value={t?.overdueTasks} hint={`${t?.criticalActiveTasks ?? 0} critical active`} icon={AlertTriangle} iconBg="#fef2f2" iconColor="#dc2626" />
+      <div className="hero-strip">
+        <div className="hero-metric">
+          <div className="hero-metric-icon"><Target size={22} /></div>
+          <div>
+            <div className="hero-metric-label">Total Tasks</div>
+            <div className="hero-metric-value">{totalTasks}</div>
+          </div>
+        </div>
+        <div className="hero-metric">
+          <div className="hero-metric-icon"><Activity size={22} /></div>
+          <div>
+            <div className="hero-metric-label">Productivity</div>
+            <div className="hero-metric-value">{completionRate}%</div>
+          </div>
+        </div>
+        <div className="hero-metric">
+          <div className="hero-metric-icon"><Users size={22} /></div>
+          <div>
+            <div className="hero-metric-label">Active Members</div>
+            <div className="hero-metric-value">{u?.activeUsers ?? 0}</div>
+          </div>
+        </div>
+        <div className="hero-metric">
+          <div className="hero-metric-icon"><BarChart3 size={22} /></div>
+          <div>
+            <div className="hero-metric-label">Projects</div>
+            <div className="hero-metric-value">{p?.totalProjects ?? 0}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="stats-grid-4">
+        <StatCard
+          label="Completed Tasks"
+          value={t?.completedTasks ?? 0}
+          hint="Approved deliverables"
+          pill={`${completionRate}%`}
+          pillBg="#ecfdf5"
+          pillColor="#059669"
+          icon={CheckCircle2}
+          iconBg="linear-gradient(135deg, #10b981, #059669)"
+        />
+        <StatCard
+          label="In Progress"
+          value={t?.inProgressTasks ?? 0}
+          hint={`Across ${p?.activeProjects ?? 0} active projects`}
+          pill={t?.inProgressTasks ?? 0}
+          pillBg="#fff7ed"
+          pillColor="#ea580c"
+          icon={Clock}
+          iconBg="linear-gradient(135deg, #f97316, #ea580c)"
+        />
+        <StatCard
+          label="Pending Review"
+          value={t?.inReviewTasks ?? 0}
+          hint={`${t?.overdueTasks ?? 0} overdue task(s)`}
+          pill={t?.inReviewTasks ?? 0}
+          pillBg="#fef2f2"
+          pillColor="#dc2626"
+          icon={AlertCircle}
+          iconBg="linear-gradient(135deg, #ef4444, #dc2626)"
+        />
+        <StatCard
+          label="Team Efficiency"
+          value={`${completionRate}%`}
+          hint={`${u?.projectManagers ?? 0} PMs · ${u?.employees ?? 0} Employees`}
+          pill={`${p?.completedProjects ?? 0} Done`}
+          pillBg="#fffbeb"
+          pillColor="#d97706"
+          icon={TrendingUp}
+          iconBg="linear-gradient(135deg, #fbbf24, #d97706)"
+        />
+      </div>
+
+      <div className="two-col" style={{ marginBottom: 22 }}>
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">Performance Overview</h2>
+              <p className="card-subtitle">Project health breakdown across all statuses</p>
+            </div>
+            <Link to="/projects" className="btn btn-secondary btn-sm">View Details</Link>
+          </div>
+          <div className="card-body">
+            <HorizontalBarList items={projectBars} />
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">Overall Performance</h2>
+              <p className="card-subtitle">Live task distribution</p>
+            </div>
+            <Link to="/tasks/board" className="btn btn-ghost btn-sm">Kanban</Link>
+          </div>
+          <div className="card-body">
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 18 }}>
+              <span style={{ fontSize: 34, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{completionRate}%</span>
+              <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 13 }}>
+                {t?.completedTasks ?? 0} / {totalTasks} completed
+              </span>
+            </div>
+            <StatusDonutChart segments={taskSegments} centerLabel="Tasks" />
+          </div>
+        </div>
       </div>
 
       <div className="two-col">
@@ -118,7 +257,7 @@ export function AdminDashboardPage() {
                 ))}
                 {!projectsQuery.data?.content?.length && (
                   <tr>
-                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 28 }}>
+                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 32 }}>
                       No projects created yet.
                     </td>
                   </tr>
@@ -138,6 +277,7 @@ export function AdminDashboardPage() {
               <thead>
                 <tr>
                   <th>Task</th>
+                  <th>Status</th>
                   <th>Priority</th>
                   <th>Due</th>
                 </tr>
@@ -149,17 +289,18 @@ export function AdminDashboardPage() {
                       <Link to="/tasks/$taskId" params={{ taskId: String(task.id) }} style={{ fontWeight: 600 }}>
                         {task.title}
                       </Link>
-                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-                        {task.assigneeName} · <TaskStatusBadge status={task.status} />
-                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{task.assigneeName}</div>
                     </td>
+                    <td><TaskStatusBadge status={task.status} /></td>
                     <td><PriorityBadge priority={task.priority} /></td>
-                    <td style={{ color: 'var(--color-danger)', fontWeight: 600 }}>{formatDate(task.dueDate)}</td>
+                    <td style={{ color: 'var(--color-danger)', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      {formatDate(task.dueDate)}
+                    </td>
                   </tr>
                 ))}
                 {!overdueQuery.data?.content?.length && (
                   <tr>
-                    <td colSpan={3} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 28 }}>
+                    <td colSpan={4} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 32 }}>
                       All tasks are on schedule.
                     </td>
                   </tr>

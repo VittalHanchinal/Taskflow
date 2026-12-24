@@ -33,7 +33,7 @@ export function EmployeeWorkloadPage() {
             <p className="page-subtitle">Personal breakdown of assigned, active, completed, and overdue tasks.</p>
           </div>
         </div>
-        <div className="stats-grid">
+        <div className="stats-grid-3">
           <StatCard label="Total Assigned" value={w.totalAssignedTasks} />
           <StatCard label="Pending (TODO)" value={w.pendingTasks} />
           <StatCard label="In Progress" value={w.inProgressTasks} />

@@ -2,20 +2,42 @@ import { useState } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3,
+  Bell,
+  Calendar,
   CheckSquare,
   FolderKanban,
+  KanbanSquare,
   LayoutDashboard,
   LogOut,
   Menu,
-  PlusSquare,
-  UserCircle,
+  Plus,
+  Settings,
   Users,
   X,
-  KanbanSquare,
 } from 'lucide-react';
 import { useAuth, getHomePathForRole } from '../auth/AuthContext';
 import { RoleBadge } from './Badges';
 import { getInitials } from '../utils/format';
+
+function getTopbarTitle(path = '') {
+  if (path.startsWith('/admin/dashboard')) return 'Admin Dashboard';
+  if (path.startsWith('/manager/dashboard')) return 'Project Manager Dashboard';
+  if (path.startsWith('/employee/dashboard')) return 'Employee Dashboard';
+  if (path.startsWith('/admin/users')) return 'User Management';
+  if (path === '/projects/new') return 'Create Project';
+  if (path.endsWith('/members')) return 'Project Members';
+  if (path.endsWith('/board')) return 'Kanban Board';
+  if (path.startsWith('/projects/')) return 'Project Details';
+  if (path === '/projects') return 'Projects';
+  if (path === '/tasks/new') return 'Create Task';
+  if (path.endsWith('/comments')) return 'Task Comments';
+  if (path.endsWith('/activity')) return 'Task Activity History';
+  if (path.startsWith('/tasks/')) return 'Task Details';
+  if (path.startsWith('/workload')) return 'Reports & Workload';
+  if (path.startsWith('/my-tasks')) return 'My Tasks';
+  if (path.startsWith('/profile')) return 'Settings';
+  return 'TaskFlow';
+}
 
 export function AppLayout({ children }) {
   const { user, logout } = useAuth();
@@ -32,41 +54,16 @@ export function AppLayout({ children }) {
   const role = user?.role;
   const isAdmin = role === 'ADMIN';
   const isManager = role === 'PROJECT_MANAGER';
+  const canCreate = isAdmin || isManager;
 
-  const navItems = [
-    {
-      section: 'Overview',
-      links: [
-        { to: getHomePathForRole(role), label: 'Dashboard', icon: LayoutDashboard },
-        { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
-      ],
-    },
-    {
-      section: 'Workspace',
-      links: [
-        { to: '/projects', label: 'Projects', icon: FolderKanban },
-        { to: '/tasks/board', label: 'Task Board', icon: KanbanSquare },
-        ...(isAdmin || isManager
-          ? [
-              { to: '/projects/new', label: 'Create Project', icon: PlusSquare },
-              { to: '/tasks/new', label: 'Create Task', icon: PlusSquare },
-              { to: '/workload', label: 'Employee Workload', icon: BarChart3 },
-            ]
-          : [{ to: '/workload', label: 'My Workload', icon: BarChart3 }]),
-      ],
-    },
-    ...(isAdmin
-      ? [
-          {
-            section: 'Administration',
-            links: [{ to: '/admin/users', label: 'User Management', icon: Users }],
-          },
-        ]
-      : []),
-    {
-      section: 'Account',
-      links: [{ to: '/profile', label: 'My Profile', icon: UserCircle }],
-    },
+  const navLinks = [
+    { to: getHomePathForRole(role), label: 'Dashboard', icon: LayoutDashboard },
+    { to: '/projects', label: 'Projects', icon: FolderKanban },
+    { to: '/tasks/board', label: 'Kanban Board', icon: KanbanSquare },
+    { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
+    ...(isAdmin ? [{ to: '/admin/users', label: 'Team', icon: Users }] : []),
+    { to: '/workload', label: isAdmin || isManager ? 'Reports' : 'My Workload', icon: BarChart3 },
+    { to: '/profile', label: 'Settings', icon: Settings },
   ];
 
   return (
@@ -78,14 +75,17 @@ export function AppLayout({ children }) {
 
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="brand-mark">TF</div>
-          <div>
-            <span className="brand-title">TaskFlow</span>
-            <span className="brand-sub">Project Suite</span>
-          </div>
+          <img
+            src="/taskflow-logo.svg"
+            alt="TaskFlow"
+            width="36"
+            height="36"
+            style={{ borderRadius: 10, display: 'block', flexShrink: 0, boxShadow: '0 6px 14px rgba(234, 88, 12, 0.24)' }}
+          />
+          <span className="brand-title">TaskFlow</span>
           <button
             className="mobile-menu-btn"
-            style={{ marginLeft: 'auto', color: '#fff', borderColor: 'rgba(255,255,255,0.2)' }}
+            style={{ marginLeft: 'auto' }}
             onClick={() => setSidebarOpen(false)}
             aria-label="Close navigation"
           >
@@ -93,33 +93,46 @@ export function AppLayout({ children }) {
           </button>
         </div>
 
+        <div className="sidebar-cta">
+          <Link
+            to={canCreate ? '/tasks/new' : '/my-tasks'}
+            className="btn btn-primary btn-block"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <Plus size={16} />
+            <span>{canCreate ? 'New Task' : 'My Tasks'}</span>
+          </Link>
+        </div>
+
         <nav className="sidebar-nav">
-          {navItems.map((group) => (
-            <div key={group.section}>
-              <div className="nav-section-label">{group.section}</div>
-              {group.links.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                  currentPath === item.to ||
-                  (item.to !== '/' && currentPath.startsWith(item.to + '/') && item.to !== '/projects');
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    className={`nav-link ${isActive ? 'active' : ''}`}
-                    onClick={() => setSidebarOpen(false)}
-                  >
-                    <Icon size={17} />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+          {navLinks.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              currentPath === item.to ||
+              (item.to === '/projects' &&
+                currentPath.startsWith('/projects/') &&
+                !currentPath.endsWith('/board')) ||
+              (item.to === '/tasks/board' && currentPath.endsWith('/board'));
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`nav-link ${isActive ? 'active' : ''}`}
+                onClick={() => setSidebarOpen(false)}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="sidebar-footer">
-          <button className="nav-link" style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer' }} onClick={handleLogout}>
+          <button
+            className="nav-link"
+            style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer' }}
+            onClick={handleLogout}
+          >
             <LogOut size={17} />
             <span>Sign Out</span>
           </button>
@@ -136,17 +149,20 @@ export function AppLayout({ children }) {
             >
               <Menu size={18} />
             </button>
-            <span className="topbar-title">TaskFlow Workspace</span>
+            <span className="topbar-title">{getTopbarTitle(currentPath)}</span>
           </div>
 
           <div className="topbar-right">
             <RoleBadge role={role} />
-            <Link to="/profile" className="user-chip" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <Link to="/tasks/board" className="btn btn-secondary btn-sm">
+              <Calendar size={14} /> Schedule
+            </Link>
+            <Link to="/my-tasks" className="icon-btn" title="View tasks">
+              <Bell size={17} />
+              <span className="notif-dot" />
+            </Link>
+            <Link to="/profile" style={{ textDecoration: 'none' }} title={user?.fullName}>
               <div className="avatar">{getInitials(user?.fullName)}</div>
-              <div style={{ lineHeight: 1.25 }}>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{user?.fullName}</div>
-                <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{user?.email}</div>
-              </div>
             </Link>
           </div>
         </header>

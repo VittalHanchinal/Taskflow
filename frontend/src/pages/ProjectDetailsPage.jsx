@@ -116,7 +116,7 @@ export function ProjectDetailsPage() {
       <ErrorAlert message={error} />
       <SuccessAlert message={success} />
 
-      <div className="stats-grid">
+      <div className="stats-grid-3">
         <StatCard label="Total Tasks" value={progress?.totalTasks ?? project.totalTasks} />
         <StatCard label="Pending (TODO)" value={progress?.todoTasks ?? 0} />
         <StatCard label="In Progress" value={progress?.inProgressTasks ?? 0} />

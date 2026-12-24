@@ -10,10 +10,10 @@ import { ErrorAlert, LoadingState, Pagination } from '../components/UI';
 import { formatDate } from '../utils/format';
 
 const COLUMNS = [
-  { key: 'TODO', label: 'To Do' },
-  { key: 'IN_PROGRESS', label: 'In Progress' },
-  { key: 'IN_REVIEW', label: 'In Review' },
-  { key: 'COMPLETED', label: 'Completed' },
+  { key: 'TODO', label: 'To Do', dot: '#64748b' },
+  { key: 'IN_PROGRESS', label: 'In Progress', dot: '#2563eb' },
+  { key: 'IN_REVIEW', label: 'In Review', dot: '#d97706' },
+  { key: 'COMPLETED', label: 'Completed', dot: '#059669' },
 ];
 
 export function TaskBoardPage() {
@@ -30,6 +30,8 @@ export function TaskBoardPage() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [page, setPage] = useState(0);
   const [actionError, setActionError] = useState('');
+  const [draggedTask, setDraggedTask] = useState(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
 
   const projectsQuery = useQuery({ queryKey: ['projects', 'my'], queryFn: projectsApi.my });
 
@@ -55,9 +57,49 @@ export function TaskBoardPage() {
       setActionError('');
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => setActionError(extractErrorMessage(err)),
   });
+
+  const approveMutation = useMutation({
+    mutationFn: (id) => tasksApi.approve(id),
+    onSuccess: () => {
+      setActionError('');
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => setActionError(extractErrorMessage(err)),
+  });
+
+  const handleDrop = (targetStatus) => {
+    setDragOverCol(null);
+    if (!draggedTask || draggedTask.status === targetStatus) {
+      setDraggedTask(null);
+      return;
+    }
+
+    const from = draggedTask.status;
+    const taskId = draggedTask.id;
+    setDraggedTask(null);
+
+    if (from === 'IN_REVIEW' && targetStatus === 'COMPLETED') {
+      if (!canCreate) {
+        setActionError('Only a Project Manager or Admin can approve and complete tasks.');
+        return;
+      }
+      approveMutation.mutate(taskId);
+      return;
+    }
+
+    if (targetStatus === 'COMPLETED') {
+      setActionError('Tasks must move through IN_REVIEW and be approved by a manager before COMPLETED.');
+      return;
+    }
+
+    statusMutation.mutate({ id: taskId, target: targetStatus });
+  };
 
   const tasks = tasksQuery.data?.content || [];
 
@@ -65,8 +107,8 @@ export function TaskBoardPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Task Board</h1>
-          <p className="page-subtitle">Manage workflow progress: To Do → In Progress → In Review → Completed.</p>
+          <h1 className="page-title">Kanban Board</h1>
+          <p className="page-subtitle">Drag cards or use quick actions: To Do → In Progress → In Review → Completed.</p>
         </div>
         <div className="header-actions">
           <div style={{ display: 'flex', border: '1px solid var(--color-border-strong)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
@@ -75,7 +117,7 @@ export function TaskBoardPage() {
               style={{ borderRadius: 0, border: 'none' }}
               onClick={() => setView('kanban')}
             >
-              <KanbanSquare size={14} /> Board
+              <KanbanSquare size={14} /> Kanban
             </button>
             <button
               className={`btn btn-sm ${view === 'table' ? 'btn-primary' : 'btn-secondary'}`}
@@ -136,13 +178,35 @@ export function TaskBoardPage() {
           {COLUMNS.map((col) => {
             const colTasks = tasks.filter((t) => t.status === col.key);
             return (
-              <div key={col.key} className="kanban-column">
+              <div
+                key={col.key}
+                data-status={col.key}
+                className={`kanban-column ${dragOverCol === col.key ? 'drag-over' : ''}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverCol !== col.key) setDragOverCol(col.key);
+                }}
+                onDragLeave={() => setDragOverCol((cur) => (cur === col.key ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleDrop(col.key);
+                }}
+              >
                 <div className="kanban-column-header">
-                  <span>{col.label}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <span className="legend-dot" style={{ background: col.dot }} />
+                    {col.label}
+                  </span>
                   <span className="badge badge-neutral">{colTasks.length}</span>
                 </div>
                 {colTasks.map((t) => (
-                  <div key={t.id} className={`kanban-card ${t.overdue ? 'overdue' : ''}`}>
+                  <div
+                    key={t.id}
+                    draggable={t.status !== 'COMPLETED'}
+                    onDragStart={() => { setDraggedTask(t); setActionError(''); }}
+                    onDragEnd={() => { setDraggedTask(null); setDragOverCol(null); }}
+                    className={`kanban-card ${t.overdue ? 'overdue' : ''}`}
+                  >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span className="kanban-key">{t.taskKey}</span>
                       <PriorityBadge priority={t.priority} />
@@ -150,6 +214,7 @@ export function TaskBoardPage() {
                     <Link to="/tasks/$taskId" params={{ taskId: String(t.id) }} className="kanban-title">
                       {t.title}
                     </Link>
+                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{t.projectName}</div>
                     <div className="kanban-meta">
                       <span>{t.assigneeName}</span>
                       <span style={{ color: t.overdue ? 'var(--color-danger)' : 'inherit', fontWeight: t.overdue ? 600 : 400 }}>
@@ -182,8 +247,8 @@ export function TaskBoardPage() {
                   </div>
                 ))}
                 {!colTasks.length && (
-                  <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', textAlign: 'center', padding: 20 }}>
-                    No tasks
+                  <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', textAlign: 'center', padding: '28px 12px' }}>
+                    Drop a task here
                   </div>
                 )}
               </div>

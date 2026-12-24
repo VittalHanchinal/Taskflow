@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { CheckCircle2, ShieldCheck, Layers } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Rocket } from 'lucide-react';
 import { useAuth, getHomePathForRole } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
 import { ErrorAlert } from '../components/UI';
@@ -10,6 +10,7 @@ export function LoginPage() {
   const navigate = useNavigate();
 
   const [mode, setMode] = useState('login');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -54,171 +55,170 @@ export function LoginPage() {
 
   return (
     <div className="auth-page">
-      <section className="auth-hero">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="brand-mark" style={{ width: 42, height: 42, fontSize: 17 }}>TF</div>
-          <span style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>TaskFlow</span>
-        </div>
+      <div className="auth-header-block">
+        <img
+          src="/taskflow-logo.svg"
+          alt="TaskFlow logo"
+          width="64"
+          height="64"
+          style={{ borderRadius: 18, display: 'block', margin: '0 auto 18px', boxShadow: '0 12px 28px rgba(234, 88, 12, 0.28)' }}
+        />
+        <h1 className="auth-headline">Welcome back to your workspace</h1>
+      </div>
 
-        <div>
-          <h1>Ship complex projects with clarity and accountability.</h1>
-          <p>
-            Enterprise-grade microservices project management with role-based approvals,
-            real-time progress tracking, workload visibility, and automated deadline monitoring.
+      <div className="auth-card">
+        <div style={{ textAlign: 'center', marginBottom: 22 }}>
+          <div style={{ display: 'inline-flex', color: 'var(--color-primary)', marginBottom: 8 }}>
+            <Rocket size={28} />
+          </div>
+          <h2 style={{ fontSize: 21, fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
+            {mode === 'login' ? 'TaskFlow Portal' : 'Create Account'}
+          </h2>
+          <p style={{ color: 'var(--color-text-muted)', fontSize: 13.5, marginTop: 4 }}>
+            {mode === 'login'
+              ? 'Sign in to manage your projects and tasks.'
+              : 'Self-registered accounts start with the Employee role.'}
           </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 36 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <ShieldCheck size={20} color="#818cf8" />
-              <span>Backend-enforced RBAC across Admin, Project Manager & Employee roles</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <Layers size={20} color="#818cf8" />
-              <span>Strict workflow review gates with required rejection reasoning</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <CheckCircle2 size={20} color="#818cf8" />
-              <span>Isolated MySQL microservices communicating via OpenFeign</span>
-            </div>
-          </div>
         </div>
 
-        <div style={{ fontSize: 12, color: '#94a3b8' }}>
-          TaskFlow Platform · Secure JWT + HttpOnly Refresh Architecture
+        <div className="tabs" style={{ marginBottom: 18 }}>
+          <button
+            type="button"
+            className={`tab-link ${mode === 'login' ? 'active' : ''}`}
+            style={{ background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', flex: 1 }}
+            onClick={() => { setMode('login'); setError(''); }}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            className={`tab-link ${mode === 'register' ? 'active' : ''}`}
+            style={{ background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', flex: 1 }}
+            onClick={() => { setMode('register'); setError(''); }}
+          >
+            Register
+          </button>
         </div>
-      </section>
 
-      <section className="auth-form-side">
-        <div className="auth-card">
-          <div style={{ marginBottom: 22 }}>
-            <h2 style={{ fontSize: 22, fontWeight: 700, letterSpacing: '-0.02em' }}>
-              {mode === 'login' ? 'Sign in to TaskFlow' : 'Create your account'}
-            </h2>
-            <p style={{ color: 'var(--color-text-muted)', marginTop: 4 }}>
-              {mode === 'login'
-                ? 'Enter your workspace credentials to continue.'
-                : 'Self-registered accounts start with the Employee role.'}
-            </p>
-          </div>
+        <ErrorAlert message={error} />
 
-          <div className="tabs" style={{ marginBottom: 20 }}>
-            <button
-              type="button"
-              className={`tab-link ${mode === 'login' ? 'active' : ''}`}
-              style={{ background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', flex: 1 }}
-              onClick={() => { setMode('login'); setError(''); }}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`tab-link ${mode === 'register' ? 'active' : ''}`}
-              style={{ background: 'none', borderTop: 'none', borderLeft: 'none', borderRight: 'none', cursor: 'pointer', flex: 1 }}
-              onClick={() => { setMode('register'); setError(''); }}
-            >
-              Register
-            </button>
-          </div>
-
-          <ErrorAlert message={error} />
-
-          <form onSubmit={handleSubmit}>
-            {mode === 'register' && (
-              <div className="grid-2">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="firstName">First Name</label>
-                  <input
-                    id="firstName"
-                    name="firstName"
-                    className="input"
-                    value={form.firstName}
-                    onChange={handleChange}
-                    required
-                    maxLength={80}
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="lastName">Last Name</label>
-                  <input
-                    id="lastName"
-                    name="lastName"
-                    className="input"
-                    value={form.lastName}
-                    onChange={handleChange}
-                    required
-                    maxLength={80}
-                  />
-                </div>
+        <form onSubmit={handleSubmit}>
+          {mode === 'register' && (
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label" htmlFor="firstName">First Name</label>
+                <input
+                  id="firstName"
+                  name="firstName"
+                  className="input"
+                  value={form.firstName}
+                  onChange={handleChange}
+                  required
+                  maxLength={80}
+                />
               </div>
-            )}
+              <div className="form-group">
+                <label className="form-label" htmlFor="lastName">Last Name</label>
+                <input
+                  id="lastName"
+                  name="lastName"
+                  className="input"
+                  value={form.lastName}
+                  onChange={handleChange}
+                  required
+                  maxLength={80}
+                />
+              </div>
+            </div>
+          )}
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="email">Email Address</label>
+          <div className="form-group">
+            <label className="form-label" htmlFor="email">Email Address</label>
+            <div style={{ position: 'relative' }}>
+              <Mail size={16} style={{ position: 'absolute', left: 12, top: 13, color: '#94a3b8' }} />
               <input
                 id="email"
                 name="email"
                 type="email"
                 className="input"
-                placeholder="you@company.com"
+                style={{ paddingLeft: 38 }}
+                placeholder="your@email.com"
                 value={form.email}
                 onChange={handleChange}
                 required
                 autoComplete="email"
               />
             </div>
+          </div>
 
-            <div className="form-group">
-              <label className="form-label" htmlFor="password">Password</label>
+          <div className="form-group">
+            <label className="form-label" htmlFor="password">Password</label>
+            <div style={{ position: 'relative' }}>
+              <Lock size={16} style={{ position: 'absolute', left: 12, top: 13, color: '#94a3b8' }} />
               <input
                 id="password"
                 name="password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 className="input"
-                placeholder={mode === 'register' ? 'Min 8 chars, mixed case, digit & symbol' : 'Enter password'}
+                style={{ paddingLeft: 38, paddingRight: 40 }}
+                placeholder={mode === 'register' ? 'Min 8 chars, mixed case & symbol' : '••••••••'}
                 value={form.password}
                 onChange={handleChange}
                 required
                 minLength={mode === 'register' ? 8 : 1}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((s) => !s)}
+                aria-label="Toggle password visibility"
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: 9,
+                  background: 'none',
+                  border: 'none',
+                  color: '#94a3b8',
+                  cursor: 'pointer',
+                  padding: 4,
+                }}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
             </div>
+          </div>
 
-            {mode === 'register' && (
-              <div className="grid-2">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="jobTitle">Job Title (optional)</label>
-                  <input
-                    id="jobTitle"
-                    name="jobTitle"
-                    className="input"
-                    placeholder="Backend Engineer"
-                    value={form.jobTitle}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="phone">Phone (optional)</label>
-                  <input
-                    id="phone"
-                    name="phone"
-                    className="input"
-                    value={form.phone}
-                    onChange={handleChange}
-                  />
-                </div>
+          {mode === 'register' && (
+            <div className="grid-2">
+              <div className="form-group">
+                <label className="form-label" htmlFor="jobTitle">Job Title (optional)</label>
+                <input
+                  id="jobTitle"
+                  name="jobTitle"
+                  className="input"
+                  placeholder="Engineer"
+                  value={form.jobTitle}
+                  onChange={handleChange}
+                />
               </div>
-            )}
+              <div className="form-group">
+                <label className="form-label" htmlFor="phone">Phone (optional)</label>
+                <input
+                  id="phone"
+                  name="phone"
+                  className="input"
+                  value={form.phone}
+                  onChange={handleChange}
+                />
+              </div>
+            </div>
+          )}
 
-            <button className="btn btn-primary btn-block" type="submit" disabled={submitting} style={{ marginTop: 6 }}>
-              {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
-            </button>
-          </form>
-
-          <p className="form-hint" style={{ marginTop: 18, textAlign: 'center' }}>
-            Access tokens live strictly in memory. Refresh tokens use HttpOnly cookies.
-          </p>
-        </div>
-      </section>
+          <button className="btn btn-primary btn-block" type="submit" disabled={submitting} style={{ marginTop: 8, padding: '11px 16px' }}>
+            {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

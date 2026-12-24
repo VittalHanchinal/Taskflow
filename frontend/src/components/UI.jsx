@@ -41,19 +41,36 @@ export function EmptyState({ title, description, action }) {
   );
 }
 
-export function StatCard({ label, value, hint, icon: Icon, iconBg = '#eef2ff', iconColor = '#4f46e5' }) {
+export function StatCard({
+  label,
+  value,
+  hint,
+  pill,
+  pillBg = '#fff7ed',
+  pillColor = '#ea580c',
+  icon: Icon,
+  iconBg = 'linear-gradient(135deg, #dc2626, #ea580c)',
+  iconColor = '#ffffff',
+}) {
   return (
     <div className="stat-card">
+      <div className="stat-card-top">
+        {Icon && (
+          <div className="stat-icon" style={{ background: iconBg, color: iconColor }}>
+            <Icon size={20} />
+          </div>
+        )}
+        {pill !== undefined && pill !== null && (
+          <span className="stat-pill" style={{ background: pillBg, color: pillColor }}>
+            {pill}
+          </span>
+        )}
+      </div>
       <div>
         <div className="stat-label">{label}</div>
         <div className="stat-value">{value ?? 0}</div>
         {hint && <div className="stat-hint">{hint}</div>}
       </div>
-      {Icon && (
-        <div className="stat-icon" style={{ background: iconBg, color: iconColor }}>
-          <Icon size={20} />
-        </div>
-      )}
     </div>
   );
 }
