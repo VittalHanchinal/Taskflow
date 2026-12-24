@@ -1,0 +1,89 @@
+package com.taskflow.task.security;
+
+import com.taskflow.task.client.AuthServiceClient;
+import com.taskflow.task.dto.UserTokenStateDto;
+import feign.FeignException;
+import io.jsonwebtoken.JwtException;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.List;
+
+@Component
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+
+    private final JwtTokenVerifier tokenVerifier;
+    private final AuthServiceClient authServiceClient;
+
+    public JwtAuthenticationFilter(JwtTokenVerifier tokenVerifier, AuthServiceClient authServiceClient) {
+        this.tokenVerifier = tokenVerifier;
+        this.authServiceClient = authServiceClient;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/actuator/");
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header == null || !header.startsWith("Bearer ")) {
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        String token = header.substring(7).trim();
+        try {
+            AuthPrincipal principal = tokenVerifier.verify(token);
+
+            UserTokenStateDto state = null;
+            try {
+                state = authServiceClient.getTokenState(principal.userId());
+            } catch (FeignException ex) {
+                log.warn("Unable to check live token state for user {}: {}", principal.userId(), ex.getMessage());
+            }
+            if (state != null && (!state.active() || state.tokenVersion() != principal.tokenVersion())) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
+            String effectiveRole = state != null ? state.role() : principal.role();
+            AuthPrincipal verified = new AuthPrincipal(
+                    principal.userId(),
+                    principal.email(),
+                    effectiveRole,
+                    principal.fullName(),
+                    principal.tokenVersion()
+            );
+
+            UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                    verified,
+                    null,
+                    List.of(new SimpleGrantedAuthority("ROLE_" + effectiveRole))
+            );
+            auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(auth);
+        } catch (JwtException | IllegalArgumentException ex) {
+            SecurityContextHolder.clearContext();
+        }
+
+        filterChain.doFilter(request, response);
+    }
+}

@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
+import { projectsApi } from '../api/services';
+import { useAuth } from '../auth/AuthContext';
+import { ProjectStatusBadge } from '../components/Badges';
+import { EmptyState, ErrorAlert, LoadingState, Pagination, ProgressBar } from '../components/UI';
+import { formatDate } from '../utils/format';
+
+export function ProjectListPage() {
+  const { user } = useAuth();
+  const canCreate = user?.role === 'ADMIN' || user?.role === 'PROJECT_MANAGER';
+
+  const [page, setPage] = useState(0);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const [sortBy, setSortBy] = useState('updatedAt');
+
+  const query = useQuery({
+    queryKey: ['projects', 'list', page, search, status, sortBy],
+    queryFn: () =>
+      projectsApi.list({
+        page,
+        size: 10,
+        search: search || undefined,
+        status: status || undefined,
+        sortBy,
+        sortDir: 'desc',
+      }),
+  });
+
+  const data = query.data;
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Projects</h1>
+          <p className="page-subtitle">Browse, search, and track progress across accessible projects.</p>
+        </div>
+        {canCreate && (
+          <Link to="/projects/new" className="btn btn-primary">
+            <Plus size={15} /> Create Project
+          </Link>
+        )}
+      </div>
+
+      <ErrorAlert message={query.error?.message} />
+
+      <div className="card">
+        <div className="card-body" style={{ paddingBottom: 0 }}>
+          <div className="toolbar">
+            <input
+              className="input"
+              placeholder="Search project name or code..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+            />
+            <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
+              <option value="">All Statuses</option>
+              <option value="PLANNED">Planned</option>
+              <option value="ACTIVE">Active</option>
+              <option value="ON_HOLD">On Hold</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+            <select className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+              <option value="updatedAt">Recently Updated</option>
+              <option value="endDate">End Date</option>
+              <option value="completionPercentage">Progress %</option>
+              <option value="name">Name</option>
+            </select>
+          </div>
+        </div>
+
+        {query.isLoading ? (
+          <LoadingState label="Loading projects..." />
+        ) : !data?.content?.length ? (
+          <EmptyState
+            title="No projects found"
+            description="Create a new project or adjust your search filters."
+            action={canCreate && <Link to="/projects/new" className="btn btn-primary">Create Project</Link>}
+          />
+        ) : (
+          <>
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Project</th>
+                    <th>Manager</th>
+                    <th>Timeline</th>
+                    <th>Members</th>
+                    <th>Tasks</th>
+                    <th>Status</th>
+                    <th style={{ width: 160 }}>Progress</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.content.map((proj) => (
+                    <tr key={proj.id}>
+                      <td>
+                        <Link to="/projects/$projectId" params={{ projectId: String(proj.id) }} style={{ fontWeight: 600 }}>
+                          {proj.name}
+                        </Link>
+                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{proj.projectCode}</div>
+                      </td>
+                      <td>{proj.managerName}</td>
+                      <td style={{ fontSize: 13 }}>
+                        {formatDate(proj.startDate)} – {formatDate(proj.endDate)}
+                      </td>
+                      <td>{proj.memberCount}</td>
+                      <td>{proj.completedTasks}/{proj.totalTasks}</td>
+                      <td><ProjectStatusBadge status={proj.status} /></td>
+                      <td><ProgressBar value={proj.completionPercentage} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={data.page}
+              totalPages={data.totalPages}
+              totalElements={data.totalElements}
+              size={data.size}
+              onPageChange={setPage}
+            />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

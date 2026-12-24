@@ -1,0 +1,196 @@
+package com.taskflow.task.controller;
+
+import com.taskflow.task.dto.*;
+import com.taskflow.task.entity.TaskPriority;
+import com.taskflow.task.entity.TaskStatus;
+import com.taskflow.task.scheduler.OverdueTaskScheduler;
+import com.taskflow.task.security.AuthPrincipal;
+import com.taskflow.task.service.AnalyticsService;
+import com.taskflow.task.service.TaskService;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/tasks")
+public class TaskController {
+
+    private final TaskService taskService;
+    private final AnalyticsService analyticsService;
+    private final OverdueTaskScheduler overdueTaskScheduler;
+
+    public TaskController(TaskService taskService,
+                          AnalyticsService analyticsService,
+                          OverdueTaskScheduler overdueTaskScheduler) {
+        this.taskService = taskService;
+        this.analyticsService = analyticsService;
+        this.overdueTaskScheduler = overdueTaskScheduler;
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<TaskResponse>> createTask(
+            @Valid @RequestBody CreateTaskRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Task created successfully", taskService.createTask(request, actor)));
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> listTasks(
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(required = false) Long assigneeId,
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) TaskPriority priority,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo,
+            @RequestParam(required = false) Boolean overdueOnly,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "updatedAt") String sortBy,
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                taskService.listTasks(projectId, assigneeId, status, priority, dueFrom, dueTo, overdueOnly, search, page, size, sortBy, sortDir, actor)
+        ));
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getMyTasks(
+            @RequestParam(required = false) TaskStatus status,
+            @RequestParam(required = false) TaskPriority priority,
+            @RequestParam(required = false) Boolean overdueOnly,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "dueDate") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                taskService.getMyTasks(status, priority, overdueOnly, search, page, size, sortBy, sortDir, actor)
+        ));
+    }
+
+    @GetMapping("/overdue")
+    public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getOverdueTasks(
+            @RequestParam(required = false) Long projectId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                taskService.listTasks(projectId, null, null, null, null, null, true, null, page, size, "dueDate", "asc", actor)
+        ));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<TaskResponse>> getTask(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(taskService.getTaskById(id, actor)));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<TaskResponse>> updateTask(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateTaskRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok("Task updated successfully", taskService.updateTask(id, request, actor)));
+    }
+
+    @PatchMapping("/{id}/assign")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<TaskResponse>> reassignTask(
+            @PathVariable Long id,
+            @Valid @RequestBody ReassignTaskRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok("Task reassigned successfully", taskService.reassignTask(id, request.assigneeId(), actor)));
+    }
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<TaskResponse>> updateStatus(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateTaskStatusRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok("Task status updated", taskService.updateStatus(id, request, actor)));
+    }
+
+    @PostMapping("/{id}/approve")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<TaskResponse>> approveTask(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok("Task approved and completed", taskService.approveTask(id, actor)));
+    }
+
+    @PostMapping("/{id}/reject")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<TaskResponse>> rejectTask(
+            @PathVariable Long id,
+            @Valid @RequestBody RejectTaskRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok("Task rejected and returned to IN_PROGRESS", taskService.rejectTask(id, request, actor)));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<Void>> deleteTask(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        taskService.deleteTask(id, actor);
+        return ResponseEntity.ok(ApiResponse.ok("Task deleted successfully", null));
+    }
+
+    @GetMapping("/{id}/comments")
+    public ResponseEntity<ApiResponse<List<TaskCommentResponse>>> getComments(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(taskService.getComments(id, actor)));
+    }
+
+    @PostMapping("/{id}/comments")
+    public ResponseEntity<ApiResponse<TaskCommentResponse>> addComment(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateCommentRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Comment added", taskService.addComment(id, request, actor)));
+    }
+
+    @GetMapping("/{id}/activity")
+    public ResponseEntity<ApiResponse<List<TaskActivityResponse>>> getActivity(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(taskService.getActivity(id, actor)));
+    }
+
+    @GetMapping("/projects/{projectId}/progress")
+    public ResponseEntity<ApiResponse<ProjectProgressResponse>> getProjectProgress(
+            @PathVariable Long projectId,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(analyticsService.getProjectProgress(projectId, actor)));
+    }
+
+    @PostMapping("/projects/{projectId}/resync-summary")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> resyncProjectSummary(@PathVariable Long projectId) {
+        taskService.syncProjectSummarySafe(projectId);
+        return ResponseEntity.ok(ApiResponse.ok("Project summary resync triggered", null));
+    }
+
+    @PostMapping("/overdue/run-now")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> runOverdueCheckNow() {
+        int notified = overdueTaskScheduler.detectAndNotifyOverdueTasks();
+        return ResponseEntity.ok(ApiResponse.ok("Overdue detection completed", Map.of("newlyNotified", notified)));
+    }
+}
