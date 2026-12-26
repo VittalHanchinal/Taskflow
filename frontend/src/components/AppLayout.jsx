@@ -12,6 +12,7 @@ import {
   Menu,
   Plus,
   Settings,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -23,7 +24,8 @@ function getTopbarTitle(path = '') {
   if (path.startsWith('/admin/dashboard')) return 'Admin Dashboard';
   if (path.startsWith('/manager/dashboard')) return 'Project Manager Dashboard';
   if (path.startsWith('/employee/dashboard')) return 'Employee Dashboard';
-  if (path.startsWith('/admin/users')) return 'User Management';
+  if (path.startsWith('/admin/users')) return 'Users';
+  if (path.startsWith('/teams')) return 'Teams';
   if (path === '/projects/new') return 'Create Project';
   if (path.endsWith('/members')) return 'Project Members';
   if (path.endsWith('/board')) return 'Kanban Board';
@@ -61,7 +63,8 @@ export function AppLayout({ children }) {
     { to: '/projects', label: 'Projects', icon: FolderKanban },
     { to: '/tasks/board', label: 'Kanban Board', icon: KanbanSquare },
     { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
-    ...(isAdmin ? [{ to: '/admin/users', label: 'Team', icon: Users }] : []),
+    { to: '/teams', label: 'Teams', icon: Users },
+    ...(isAdmin ? [{ to: '/admin/users', label: 'Users', icon: UserCog }] : []),
     { to: '/workload', label: isAdmin || isManager ? 'Reports' : 'My Workload', icon: BarChart3 },
     { to: '/profile', label: 'Settings', icon: Settings },
   ];

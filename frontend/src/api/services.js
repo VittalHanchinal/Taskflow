@@ -53,6 +53,17 @@ export const tasksApi = {
   runOverdueNow: () => api.post('/tasks/overdue/run-now').then((r) => r.data.data),
 };
 
+export const teamsApi = {
+  list: (params) => api.get('/teams', { params }).then((r) => r.data.data),
+  get: (id) => api.get(`/teams/${id}`).then((r) => r.data.data),
+  create: (payload) => api.post('/teams', payload).then((r) => r.data.data),
+  update: (id, payload) => api.put(`/teams/${id}`, payload).then((r) => r.data.data),
+  remove: (id) => api.delete(`/teams/${id}`).then((r) => r.data),
+  addMember: (id, userId) => api.post(`/teams/${id}/members`, { userId }).then((r) => r.data.data),
+  removeMember: (id, userId) => api.delete(`/teams/${id}/members/${userId}`).then((r) => r.data),
+  assignToProject: (teamId, projectId) => api.post(`/teams/${teamId}/assign-project/${projectId}`).then((r) => r.data.data),
+};
+
 export const analyticsApi = {
   dashboardStats: () => api.get('/dashboard/stats').then((r) => r.data.data),
   workloads: () => api.get('/workload').then((r) => r.data.data),

@@ -14,6 +14,7 @@ export function UserManagementPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [activeFilter, setActiveFilter] = useState('');
   const [error, setError] = useState('');
+  const [createError, setCreateError] = useState('');
   const [success, setSuccess] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [confirmToggle, setConfirmToggle] = useState(null);
@@ -38,12 +39,13 @@ export function UserManagementPage() {
     mutationFn: usersApi.create,
     onSuccess: () => {
       setShowCreate(false);
+      setCreateError('');
       setNewUser({ firstName: '', lastName: '', email: '', password: '', role: 'EMPLOYEE', jobTitle: '', phone: '' });
       setSuccess('User created successfully.');
       setError('');
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
-    onError: (err) => setError(extractErrorMessage(err)),
+    onError: (err) => setCreateError(extractErrorMessage(err)),
   });
 
   const statusMutation = useMutation({
@@ -79,7 +81,7 @@ export function UserManagementPage() {
           <h1 className="page-title">User Management</h1>
           <p className="page-subtitle">Create accounts, assign roles, and control user activation across TaskFlow.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowCreate(true)}>
+        <button className="btn btn-primary" onClick={() => { setCreateError(''); setShowCreate(true); }}>
           <Plus size={15} /> Create User
         </button>
       </div>
@@ -184,14 +186,15 @@ export function UserManagementPage() {
       </div>
 
       {showCreate && (
-        <div className="modal-backdrop" onClick={() => setShowCreate(false)}>
+        <div className="modal-backdrop" onClick={() => { setCreateError(''); setShowCreate(false); }}>
           <div className="modal-card" style={{ maxWidth: 540 }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="card-title">Create New User</h3>
-              <button className="btn btn-ghost btn-sm" onClick={() => setShowCreate(false)}><X size={16} /></button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setCreateError(''); setShowCreate(false); }}><X size={16} /></button>
             </div>
-            <form onSubmit={(e) => { e.preventDefault(); createMutation.mutate(newUser); }}>
+            <form onSubmit={(e) => { e.preventDefault(); setCreateError(''); createMutation.mutate(newUser); }}>
               <div className="modal-body">
+                <ErrorAlert message={createError} />
                 <div className="grid-2">
                   <div className="form-group">
                     <label className="form-label">First Name</label>
@@ -227,7 +230,7 @@ export function UserManagementPage() {
                 </div>
               </div>
               <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setShowCreate(false)}>Cancel</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { setCreateError(''); setShowCreate(false); }}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={createMutation.isPending}>
                   {createMutation.isPending ? 'Creating...' : 'Create User'}
                 </button>

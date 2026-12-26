@@ -39,10 +39,7 @@ export function ManagerDashboardPage() {
   const projectStats = useQuery({ queryKey: ['projects', 'stats'], queryFn: projectsApi.stats });
   const taskStats = useQuery({ queryKey: ['dashboard', 'stats'], queryFn: analyticsApi.dashboardStats });
   const myProjects = useQuery({ queryKey: ['projects', 'my'], queryFn: projectsApi.my });
-  const reviewQueue = useQuery({
-    queryKey: ['tasks', 'review-queue'],
-    queryFn: () => tasksApi.list({ status: 'IN_REVIEW', page: 0, size: 8 }),
-  });
+  const reviewQueue = useQuery({ queryKey: ['tasks', 'review-queue'], queryFn: () => tasksApi.list({ status: 'IN_REVIEW', page: 0, size: 8 }), });
 
   if (projectStats.isLoading || taskStats.isLoading) {
     return <LoadingState label="Loading Project Manager Dashboard..." />;

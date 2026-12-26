@@ -26,6 +26,7 @@ export function TaskDetailsPage() {
   const queryClient = useQueryClient();
 
   const [error, setError] = useState('');
+  const [rejectError, setRejectError] = useState('');
   const [success, setSuccess] = useState('');
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -67,12 +68,13 @@ export function TaskDetailsPage() {
     mutationFn: (reason) => tasksApi.reject(taskId, reason),
     onSuccess: () => {
       setRejectOpen(false);
+      setRejectError('');
       setRejectReason('');
       setSuccess('Task rejected and returned to IN_PROGRESS.');
       setError('');
       invalidateAll();
     },
-    onError: (err) => setError(extractErrorMessage(err)),
+    onError: (err) => setRejectError(extractErrorMessage(err)),
   });
 
   const updateMutation = useMutation({
@@ -145,7 +147,7 @@ export function TaskDetailsPage() {
               <button className="btn btn-success" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending}>
                 <CheckCircle2 size={15} /> Approve
               </button>
-              <button className="btn btn-danger" onClick={() => setRejectOpen(true)}>
+              <button className="btn btn-danger" onClick={() => { setRejectError(''); setRejectOpen(true); }}>
                 <XCircle size={15} /> Reject
               </button>
             </>
@@ -274,14 +276,15 @@ export function TaskDetailsPage() {
       </div>
 
       {rejectOpen && (
-        <div className="modal-backdrop" onClick={() => setRejectOpen(false)}>
+        <div className="modal-backdrop" onClick={() => { setRejectError(''); setRejectOpen(false); }}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="card-title">Reject Task Submission</h3>
-              <button className="btn btn-ghost btn-sm" onClick={() => setRejectOpen(false)}><X size={16} /></button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setRejectError(''); setRejectOpen(false); }}><X size={16} /></button>
             </div>
-            <form onSubmit={(e) => { e.preventDefault(); rejectMutation.mutate(rejectReason); }}>
+            <form onSubmit={(e) => { e.preventDefault(); setRejectError(''); rejectMutation.mutate(rejectReason); }}>
               <div className="modal-body">
+                <ErrorAlert message={rejectError} />
                 <p style={{ color: 'var(--color-text-secondary)', marginBottom: 12 }}>
                   This task will move back to <strong>IN_PROGRESS</strong>. Please explain what needs to be fixed.
                 </p>
@@ -294,7 +297,7 @@ export function TaskDetailsPage() {
                 />
               </div>
               <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setRejectOpen(false)}>Cancel</button>
+                <button type="button" className="btn btn-secondary" onClick={() => { setRejectError(''); setRejectOpen(false); }}>Cancel</button>
                 <button type="submit" className="btn btn-danger" disabled={rejectMutation.isPending || !rejectReason.trim()}>
                   {rejectMutation.isPending ? 'Rejecting...' : 'Reject Task'}
                 </button>

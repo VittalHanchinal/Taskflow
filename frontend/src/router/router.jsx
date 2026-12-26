@@ -26,6 +26,7 @@ import { TaskActivityPage } from '../pages/TaskActivityPage';
 import { EmployeeWorkloadPage } from '../pages/EmployeeWorkloadPage';
 import { MyTasksPage } from '../pages/MyTasksPage';
 import { MyProfilePage } from '../pages/MyProfilePage';
+import { TeamsPage } from '../pages/TeamsPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
 function Protected({ roles, children }) {
@@ -186,6 +187,12 @@ const profileRoute = createRoute({
   component: () => <Protected><MyProfilePage /></Protected>,
 });
 
+const teamsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/teams',
+  component: () => <Protected><TeamsPage /></Protected>,
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
@@ -205,6 +212,7 @@ const routeTree = rootRoute.addChildren([
   taskActivityRoute,
   workloadRoute,
   myTasksRoute,
+  teamsRoute,
   profileRoute,
 ]);
 

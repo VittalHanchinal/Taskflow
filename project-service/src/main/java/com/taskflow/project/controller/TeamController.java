@@ -1,0 +1,95 @@
+package com.taskflow.project.controller;
+
+import com.taskflow.project.dto.*;
+import com.taskflow.project.security.AuthPrincipal;
+import com.taskflow.project.service.TeamService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/teams")
+public class TeamController {
+
+    private final TeamService teamService;
+
+    public TeamController(TeamService teamService) {
+        this.teamService = teamService;
+    }
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<TeamResponse>>> listTeams(
+            @RequestParam(required = false) String search,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(teamService.listTeams(search, actor)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<TeamResponse>> getTeam(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(teamService.getTeam(id, actor)));
+    }
+
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<TeamResponse>> createTeam(
+            @Valid @RequestBody CreateTeamRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Team created successfully", teamService.createTeam(request, actor)));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<TeamResponse>> updateTeam(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateTeamRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok("Team updated successfully", teamService.updateTeam(id, request, actor)));
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> deleteTeam(@PathVariable Long id) {
+        teamService.deleteTeam(id);
+        return ResponseEntity.ok(ApiResponse.ok("Team deleted successfully", null));
+    }
+
+    @PostMapping("/{id}/members")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<TeamMemberResponse>> addMember(
+            @PathVariable Long id,
+            @Valid @RequestBody AddTeamMemberRequest request,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.ok("Member added to team", teamService.addMember(id, request.userId(), actor)));
+    }
+
+    @DeleteMapping("/{id}/members/{userId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Void>> removeMember(
+            @PathVariable Long id,
+            @PathVariable Long userId) {
+        teamService.removeMember(id, userId);
+        return ResponseEntity.ok(ApiResponse.ok("Member removed from team", null));
+    }
+
+    @PostMapping("/{id}/assign-project/{projectId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> assignTeamToProject(
+            @PathVariable Long id,
+            @PathVariable Long projectId,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Team members added to project",
+                teamService.assignTeamToProject(id, projectId, actor)
+        ));
+    }
+}

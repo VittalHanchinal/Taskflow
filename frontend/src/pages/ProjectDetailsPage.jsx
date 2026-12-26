@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Edit2, KanbanSquare, Plus, Trash2, Users } from 'lucide-react';
-import { projectsApi, tasksApi } from '../api/services';
+import { projectsApi, tasksApi, usersApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
 import { PriorityBadge, ProjectStatusBadge, TaskStatusBadge } from '../components/Badges';
@@ -21,10 +21,28 @@ export function ProjectDetailsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [editForm, setEditForm] = useState(null);
+  const [selectedManagerId, setSelectedManagerId] = useState('');
+
+  const isAdmin = user?.role === 'ADMIN';
 
   const projectQuery = useQuery({
     queryKey: ['projects', projectId],
     queryFn: () => projectsApi.get(projectId),
+  });
+  const managersQuery = useQuery({
+    queryKey: ['users', 'managers', 'active'],
+    queryFn: () => usersApi.list({ role: 'PROJECT_MANAGER', active: true, size: 100 }),
+    enabled: isAdmin,
+  });
+  const assignManagerMutation = useMutation({
+    mutationFn: (managerId) => projectsApi.assignManager(projectId, managerId),
+    onSuccess: () => {
+      setSelectedManagerId('');
+      setSuccess('Project manager updated successfully.');
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (err) => setError(extractErrorMessage(err)),
   });
   const progressQuery = useQuery({
     queryKey: ['tasks', 'progress', projectId],
@@ -64,7 +82,6 @@ export function ProjectDetailsPage() {
   const project = projectQuery.data;
   const progress = progressQuery.data;
   const canManage = user?.role === 'ADMIN' || (user?.role === 'PROJECT_MANAGER' && project.managerId === user?.id);
-  const isAdmin = user?.role === 'ADMIN';
 
   const startEdit = () => {
     setEditForm({
@@ -138,6 +155,34 @@ export function ProjectDetailsPage() {
             <p style={{ marginTop: 16, color: 'var(--color-text-secondary)', whiteSpace: 'pre-wrap' }}>
               {project.description}
             </p>
+          )}
+          {isAdmin && (
+            <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--color-border)', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
+              <div style={{ minWidth: 260, flex: 1, maxWidth: 380 }}>
+                <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>
+                  Assign / Change Project Manager
+                </label>
+                <select
+                  className="select"
+                  value={selectedManagerId}
+                  onChange={(e) => setSelectedManagerId(e.target.value)}
+                >
+                  <option value="">Current: {project.managerName}</option>
+                  {(managersQuery.data?.content || []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.fullName} ({m.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                className="btn btn-primary"
+                disabled={!selectedManagerId || assignManagerMutation.isPending}
+                onClick={() => assignManagerMutation.mutate(Number(selectedManagerId))}
+              >
+                {assignManagerMutation.isPending ? 'Updating...' : 'Assign Manager'}
+              </button>
+            </div>
           )}
         </div>
       </div>

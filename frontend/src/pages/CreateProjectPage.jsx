@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectsApi, usersApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
+import { RoleBadge } from '../components/Badges';
 import { ErrorAlert } from '../components/UI';
 
 export function CreateProjectPage() {
@@ -13,6 +14,8 @@ export function CreateProjectPage() {
   const isAdmin = user?.role === 'ADMIN';
 
   const [error, setError] = useState('');
+  const [memberSearch, setMemberSearch] = useState('');
+  const [selectedMembers, setSelectedMembers] = useState({}); // { [userId]: 'MEMBER' | 'LEAD' }
   const [form, setForm] = useState({
     projectCode: '',
     name: '',
@@ -29,14 +32,55 @@ export function CreateProjectPage() {
     enabled: isAdmin,
   });
 
+  const usersQuery = useQuery({
+    queryKey: ['users', 'active-picklist'],
+    queryFn: () => usersApi.list({ active: true, size: 100 }),
+  });
+
   const createMutation = useMutation({
-    mutationFn: projectsApi.create,
-    onSuccess: (created) => {
+    mutationFn: async (payload) => {
+      const created = await projectsApi.create(payload);
+      const memberEntries = Object.entries(selectedMembers);
+      if (memberEntries.length > 0) {
+        const results = await Promise.allSettled(
+          memberEntries.map(([userId, projectRole]) =>
+            projectsApi.addMember(created.id, {
+              userId: Number(userId),
+              projectRole,
+            })
+          )
+        );
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        return { created, failed };
+      }
+      return { created, failed: 0 };
+    },
+    onSuccess: ({ created, failed }) => {
       queryClient.invalidateQueries({ queryKey: ['projects'] });
+      if (failed > 0) {
+        setError(`Project created, but ${failed} member(s) could not be added. You can add them from the Members tab.`);
+        return;
+      }
       navigate({ to: '/projects/$projectId', params: { projectId: String(created.id) } });
     },
     onError: (err) => setError(extractErrorMessage(err)),
   });
+
+  const toggleMember = (userId) => {
+    setSelectedMembers((prev) => {
+      const next = { ...prev };
+      if (next[userId]) {
+        delete next[userId];
+      } else {
+        next[userId] = 'MEMBER';
+      }
+      return next;
+    });
+  };
+
+  const setMemberRole = (userId, projectRole) => {
+    setSelectedMembers((prev) => ({ ...prev, [userId]: projectRole }));
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -56,12 +100,23 @@ export function CreateProjectPage() {
     });
   };
 
+  const selectedCount = Object.keys(selectedMembers).length;
+  const filteredUsers = (usersQuery.data?.content || []).filter((u) => {
+    if (!memberSearch.trim()) return true;
+    const q = memberSearch.trim().toLowerCase();
+    return (
+      (u.fullName || '').toLowerCase().includes(q) ||
+      (u.email || '').toLowerCase().includes(q) ||
+      (u.role || '').toLowerCase().includes(q)
+    );
+  });
+
   return (
-    <div style={{ maxWidth: 740 }}>
+    <div style={{ maxWidth: 820 }}>
       <div className="page-header">
         <div>
           <h1 className="page-title">Create Project</h1>
-          <p className="page-subtitle">Define project scope, timeline, and manager ownership.</p>
+          <p className="page-subtitle">Define project scope, timeline, manager ownership, and initial team members.</p>
         </div>
         <Link to="/projects" className="btn btn-secondary">Back to Projects</Link>
       </div>
@@ -160,10 +215,103 @@ export function CreateProjectPage() {
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 8 }}>
+            {/* Add Initial Project Members (optional) */}
+            <div className="form-group" style={{ marginTop: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <label className="form-label" style={{ margin: 0 }}>
+                  Add Project Members <span style={{ color: 'var(--color-text-muted)', fontWeight: 400 }}>(optional)</span>
+                </label>
+                <span className="badge badge-primary">{selectedCount} selected</span>
+              </div>
+
+              <input
+                className="input"
+                placeholder="Search active users by name, email, or role..."
+                value={memberSearch}
+                onChange={(e) => setMemberSearch(e.target.value)}
+                style={{ marginBottom: 10 }}
+              />
+
+              <div
+                style={{
+                  border: '1px solid var(--color-border)',
+                  borderRadius: 10,
+                  maxHeight: 240,
+                  overflowY: 'auto',
+                  background: '#fafafa',
+                }}
+              >
+                {usersQuery.isLoading ? (
+                  <div style={{ padding: 16, color: 'var(--color-text-muted)', fontSize: 13 }}>Loading active users...</div>
+                ) : !filteredUsers.length ? (
+                  <div style={{ padding: 16, color: 'var(--color-text-muted)', fontSize: 13 }}>No matching active users found.</div>
+                ) : (
+                  filteredUsers.map((u) => {
+                    const checked = Boolean(selectedMembers[u.id]);
+                    return (
+                      <div
+                        key={u.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 12,
+                          padding: '10px 14px',
+                          borderBottom: '1px solid var(--color-border)',
+                          background: checked ? 'var(--color-primary-soft)' : '#ffffff',
+                        }}
+                      >
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                            flex: 1,
+                            cursor: 'pointer',
+                            minWidth: 0,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleMember(u.id)}
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: 13.5 }}>{u.fullName}</div>
+                            <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{u.email}</div>
+                          </div>
+                        </label>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <RoleBadge role={u.role} />
+                          {checked && (
+                            <select
+                              className="select"
+                              style={{ padding: '4px 8px', minWidth: 96, fontSize: 12 }}
+                              value={selectedMembers[u.id]}
+                              onChange={(e) => setMemberRole(u.id, e.target.value)}
+                            >
+                              <option value="MEMBER">Member</option>
+                              <option value="LEAD">Lead</option>
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+              <span className="form-hint">You can also add or remove members anytime later on the Project Members page.</span>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
               <Link to="/projects" className="btn btn-secondary">Cancel</Link>
               <button type="submit" className="btn btn-primary" disabled={createMutation.isPending}>
-                {createMutation.isPending ? 'Creating...' : 'Create Project'}
+                {createMutation.isPending
+                  ? 'Creating...'
+                  : selectedCount > 0
+                  ? `Create Project & Add ${selectedCount} Member${selectedCount > 1 ? 's' : ''}`
+                  : 'Create Project'}
               </button>
             </div>
           </form>
