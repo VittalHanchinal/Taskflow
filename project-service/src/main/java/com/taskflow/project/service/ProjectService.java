@@ -365,10 +365,13 @@ public class ProjectService {
     }
 
     private void requireManageAccess(Project project, AuthPrincipal actor) {
-        if (actor.isAdmin() || project.getManagerId().equals(actor.userId())) {
+        if (actor.isAdmin()
+                || actor.hasPermission("PROJECT_EDIT")
+                || actor.hasPermission("PROJECT_MEMBER_MANAGE")
+                || project.getManagerId().equals(actor.userId())) {
             return;
         }
-        throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_MANAGE_DENIED", "Only the assigned Project Manager or Admin can modify this project");
+        throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_MANAGE_DENIED", "You do not have permission to modify this project");
     }
 
     private Project findOrThrow(Long id) {

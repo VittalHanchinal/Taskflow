@@ -22,7 +22,7 @@ public class UserController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('USER_MANAGE') or @perm.has('PROJECT_CREATE') or @perm.has('PROJECT_MEMBER_MANAGE') or @perm.has('TEAM_CREATE') or @perm.has('TEAM_EDIT') or @perm.has('ACCESS_MANAGE')")
     public ResponseEntity<ApiResponse<PageResponse<UserResponse>>> listUsers(
             @RequestParam(required = false) Role role,
             @RequestParam(required = false) Boolean active,
@@ -37,20 +37,20 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('USER_MANAGE') or @perm.has('PROJECT_CREATE') or @perm.has('PROJECT_MEMBER_MANAGE') or @perm.has('TEAM_CREATE') or @perm.has('TEAM_EDIT') or @perm.has('ACCESS_MANAGE')")
     public ResponseEntity<ApiResponse<UserResponse>> getUser(@PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(userService.getUserById(id)));
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('USER_MANAGE')")
     public ResponseEntity<ApiResponse<UserResponse>> createUser(@Valid @RequestBody AdminCreateUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("User created successfully", userService.createUser(request)));
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('USER_MANAGE')")
     public ResponseEntity<ApiResponse<UserResponse>> updateStatus(
             @PathVariable Long id,
             @Valid @RequestBody UpdateUserStatusRequest request,
@@ -61,7 +61,7 @@ public class UserController {
     }
 
     @PatchMapping("/{id}/role")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('USER_MANAGE')")
     public ResponseEntity<ApiResponse<UserResponse>> updateRole(
             @PathVariable Long id,
             @Valid @RequestBody UpdateUserRoleRequest request,
@@ -73,7 +73,7 @@ public class UserController {
     }
 
     @GetMapping("/stats")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('USER_MANAGE')")
     public ResponseEntity<ApiResponse<UserStatsResponse>> getStats() {
         return ResponseEntity.ok(ApiResponse.ok(userService.getStats()));
     }

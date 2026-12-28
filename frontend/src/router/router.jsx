@@ -14,6 +14,7 @@ import { AdminDashboardPage } from '../pages/AdminDashboardPage';
 import { ManagerDashboardPage } from '../pages/ManagerDashboardPage';
 import { EmployeeDashboardPage } from '../pages/EmployeeDashboardPage';
 import { UserManagementPage } from '../pages/UserManagementPage';
+import { AccessControlPage } from '../pages/AccessControlPage';
 import { CreateProjectPage } from '../pages/CreateProjectPage';
 import { ProjectListPage } from '../pages/ProjectListPage';
 import { ProjectDetailsPage } from '../pages/ProjectDetailsPage';
@@ -29,8 +30,8 @@ import { MyProfilePage } from '../pages/MyProfilePage';
 import { TeamsPage } from '../pages/TeamsPage';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
-function Protected({ roles, children }) {
-  const { user, initializing } = useAuth();
+function Protected({ roles, permission, children }) {
+  const { user, initializing, hasPermission } = useAuth();
   if (initializing) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -40,6 +41,13 @@ function Protected({ roles, children }) {
   }
   if (!user) {
     return <Navigate to="/login" />;
+  }
+  if (permission && !hasPermission(permission)) {
+    return (
+      <AppLayout>
+        <UnauthorizedPage />
+      </AppLayout>
+    );
   }
   if (roles && !roles.includes(user.role)) {
     return (
@@ -52,7 +60,7 @@ function Protected({ roles, children }) {
 }
 
 function HomeRedirect() {
-  const { user, initializing } = useAuth();
+  const { user, homeRoute, initializing } = useAuth();
   if (initializing) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -60,11 +68,11 @@ function HomeRedirect() {
       </div>
     );
   }
-  return <Navigate to={user ? getHomePathForRole(user.role) : '/login'} />;
+  return <Navigate to={user ? (homeRoute || getHomePathForRole(user.role)) : '/login'} />;
 }
 
 function LoginRouteView() {
-  const { user, initializing } = useAuth();
+  const { user, homeRoute, initializing } = useAuth();
   if (initializing) {
     return (
       <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
@@ -73,7 +81,7 @@ function LoginRouteView() {
     );
   }
   if (user) {
-    return <Navigate to={getHomePathForRole(user.role)} />;
+    return <Navigate to={homeRoute || getHomePathForRole(user.role)} />;
   }
   return <LoginPage />;
 }
@@ -106,13 +114,19 @@ const employeeDashboardRoute = createRoute({
 const userManagementRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin/users',
-  component: () => <Protected roles={['ADMIN']}><UserManagementPage /></Protected>,
+  component: () => <Protected permission="USER_MANAGE"><UserManagementPage /></Protected>,
+});
+
+const accessControlRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin/access-control',
+  component: () => <Protected permission="ACCESS_MANAGE"><AccessControlPage /></Protected>,
 });
 
 const createProjectRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/new',
-  component: () => <Protected roles={['ADMIN', 'PROJECT_MANAGER']}><CreateProjectPage /></Protected>,
+  component: () => <Protected permission="PROJECT_CREATE"><CreateProjectPage /></Protected>,
 });
 
 const projectListRoute = createRoute({
@@ -148,7 +162,7 @@ const taskBoardRoute = createRoute({
 const createTaskRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/tasks/new',
-  component: () => <Protected roles={['ADMIN', 'PROJECT_MANAGER']}><CreateTaskPage /></Protected>,
+  component: () => <Protected permission="TASK_CREATE"><CreateTaskPage /></Protected>,
 });
 
 const taskDetailsRoute = createRoute({
@@ -200,6 +214,7 @@ const routeTree = rootRoute.addChildren([
   managerDashboardRoute,
   employeeDashboardRoute,
   userManagementRoute,
+  accessControlRoute,
   createProjectRoute,
   projectListRoute,
   projectDetailsRoute,

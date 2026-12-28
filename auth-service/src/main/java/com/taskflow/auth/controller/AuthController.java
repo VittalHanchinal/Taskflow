@@ -10,15 +10,18 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import com.taskflow.auth.service.AccessMetadataService;
 
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
     private final AuthService authService;
+    private final AccessMetadataService accessMetadataService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AccessMetadataService accessMetadataService) {
         this.authService = authService;
+        this.accessMetadataService = accessMetadataService;
     }
 
     @PostMapping("/register")
@@ -61,11 +64,18 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok(authService.getProfile(principal.userId())));
     }
 
+    @GetMapping("/me/access")
+    public ResponseEntity<ApiResponse<UserAccessResponse>> getMyAccess(
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return ResponseEntity.ok(ApiResponse.ok(accessMetadataService.getUserAccess(principal.userId())));
+    }
+
     @PutMapping("/me")
     public ResponseEntity<ApiResponse<UserResponse>> updateProfile(
             @AuthenticationPrincipal AuthPrincipal principal,
             @Valid @RequestBody UpdateProfileRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok("Profile updated", authService.updateProfile(principal.userId(), request)));
+        return ResponseEntity
+                .ok(ApiResponse.ok("Profile updated", authService.updateProfile(principal.userId(), request)));
     }
 
     @PutMapping("/change-password")

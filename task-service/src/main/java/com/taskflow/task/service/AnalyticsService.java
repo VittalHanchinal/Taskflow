@@ -72,6 +72,7 @@ public class AnalyticsService {
         }
 
         Map<Long, List<Task>> byEmployee = scopedTasks.stream()
+                .filter(t -> t.getAssigneeId() != null)
                 .collect(Collectors.groupingBy(Task::getAssigneeId));
         Map<Long, UserSummaryDto> users = fetchUsersSafe(byEmployee.keySet());
 

@@ -4,8 +4,8 @@ import { useAuth } from '../auth/AuthContext';
 import { EmptyState, ErrorAlert, LoadingState, ProgressBar, StatCard } from '../components/UI';
 
 export function EmployeeWorkloadPage() {
-  const { user } = useAuth();
-  const isManagerOrAdmin = user?.role === 'ADMIN' || user?.role === 'PROJECT_MANAGER';
+  const { hasPermission } = useAuth();
+  const isManagerOrAdmin = hasPermission('WORKLOAD_VIEW_TEAM');
 
   const teamQuery = useQuery({
     queryKey: ['workload', 'team'],

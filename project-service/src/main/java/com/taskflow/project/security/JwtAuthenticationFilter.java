@@ -1,7 +1,7 @@
 package com.taskflow.project.security;
 
 import com.taskflow.project.client.AuthServiceClient;
-import com.taskflow.project.dto.UserTokenStateDto;
+import com.taskflow.project.dto.UserAccessDto;
 import feign.FeignException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -19,7 +19,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -42,8 +44,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
+            HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header == null || !header.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
@@ -54,32 +56,36 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             AuthPrincipal principal = tokenVerifier.verify(token);
 
-            // Live revocation/role/activation verification against Auth Service
-            UserTokenStateDto state = null;
+            UserAccessDto access = null;
             try {
-                state = authServiceClient.getTokenState(principal.userId());
+                access = authServiceClient.getUserAccess(principal.userId());
             } catch (FeignException ex) {
-                log.warn("Could not verify token state for user {}: {}", principal.userId(), ex.getMessage());
+                log.warn("Could not load access metadata for user {}: {}", principal.userId(), ex.getMessage());
             }
-            if (state != null && (!state.active() || state.tokenVersion() != principal.tokenVersion())) {
+
+            if (access != null && (!access.active() || access.tokenVersion() != principal.tokenVersion())) {
                 SecurityContextHolder.clearContext();
                 filterChain.doFilter(request, response);
                 return;
             }
-            String effectiveRole = state != null ? state.role() : principal.role();
+
+            String effectiveRole = access != null ? access.role() : principal.role();
+            Set<String> perms = (access != null && access.permissions() != null)
+                    ? new HashSet<>(access.permissions())
+                    : Set.of();
+
             AuthPrincipal verified = new AuthPrincipal(
                     principal.userId(),
                     principal.email(),
                     effectiveRole,
                     principal.fullName(),
-                    principal.tokenVersion()
-            );
+                    principal.tokenVersion(),
+                    perms);
 
             UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                     verified,
                     null,
-                    List.of(new SimpleGrantedAuthority("ROLE_" + effectiveRole))
-            );
+                    List.of(new SimpleGrantedAuthority("ROLE_" + effectiveRole)));
             auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(auth);
         } catch (JwtException | IllegalArgumentException ex) {

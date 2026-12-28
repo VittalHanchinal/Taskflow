@@ -21,7 +21,7 @@ import { formatDate, formatDateTime } from '../utils/format';
 
 export function TaskDetailsPage() {
   const { taskId } = useParams({ strict: false });
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -34,11 +34,16 @@ export function TaskDetailsPage() {
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState(null);
   const [newAssigneeId, setNewAssigneeId] = useState('');
+  const [newReviewerId, setNewReviewerId] = useState('');
 
   const taskQuery = useQuery({ queryKey: ['tasks', taskId], queryFn: () => tasksApi.get(taskId) });
   const task = taskQuery.data;
 
-  const isManagerOrAdmin = user?.role === 'ADMIN' || user?.role === 'PROJECT_MANAGER';
+  const canApprove = hasPermission('TASK_APPROVE');
+  const canEdit = hasPermission('TASK_EDIT');
+  const canDelete = hasPermission('TASK_DELETE');
+  const isAdmin = user?.role === 'ADMIN';
+  const isManagerOrAdmin = canEdit || canApprove || isAdmin;
   const membersQuery = useQuery({
     queryKey: ['projects', String(task?.projectId), 'members'],
     queryFn: () => projectsApi.members(task.projectId),
@@ -83,6 +88,18 @@ export function TaskDetailsPage() {
     onError: (err) => setError(extractErrorMessage(err)),
   });
 
+  const claimMutation = useMutation({
+    mutationFn: () => tasksApi.claim(taskId),
+    onSuccess: () => { setSuccess('Task picked and moved to IN_PROGRESS.'); setError(''); invalidateAll(); },
+    onError: (err) => setError(extractErrorMessage(err)),
+  });
+
+  const reviewerMutation = useMutation({
+    mutationFn: (reviewerId) => tasksApi.assignReviewer(taskId, reviewerId),
+    onSuccess: () => { setNewReviewerId(''); setSuccess('Reviewer updated.'); setError(''); invalidateAll(); },
+    onError: (err) => setError(extractErrorMessage(err)),
+  });
+
   const reassignMutation = useMutation({
     mutationFn: (assigneeId) => tasksApi.reassign(taskId, assigneeId),
     onSuccess: () => { setNewAssigneeId(''); setSuccess('Task reassigned.'); setError(''); invalidateAll(); },
@@ -98,8 +115,12 @@ export function TaskDetailsPage() {
   if (taskQuery.isLoading) return <LoadingState label="Loading task..." />;
   if (taskQuery.error) return <ErrorAlert message={extractErrorMessage(taskQuery.error)} />;
 
-  const isAssignee = task.assigneeId === user?.id;
-  const canProgress = isAssignee || isManagerOrAdmin;
+  const isAssignee = task.assigneeId != null && task.assigneeId === user?.id;
+  const isReviewer = task.reviewerId != null && task.reviewerId === user?.id;
+  const canReviewThis = !isAssignee && (isReviewer || isAdmin);
+  const canPickThis = task.assigneeId == null && task.status === 'TODO' && !isReviewer;
+  const canMoveOwn = isAssignee && hasPermission('TASK_UPDATE_STATUS');
+  const canProgress = task.assigneeId != null && (canMoveOwn || isAdmin);
 
   const startEdit = () => {
     setEditForm({
@@ -132,17 +153,37 @@ export function TaskDetailsPage() {
         </div>
 
         <div className="header-actions">
+          {canPickThis && (
+            <button className="btn btn-primary" onClick={() => claimMutation.mutate()} disabled={claimMutation.isPending}>
+              Pick Task
+            </button>
+          )}
           {canProgress && task.status === 'TODO' && (
             <button className="btn btn-primary" onClick={() => statusMutation.mutate({ target: 'IN_PROGRESS' })} disabled={statusMutation.isPending}>
               Start Progress
             </button>
           )}
           {canProgress && task.status === 'IN_PROGRESS' && (
-            <button className="btn btn-primary" onClick={() => statusMutation.mutate({ target: 'IN_REVIEW' })} disabled={statusMutation.isPending}>
-              Submit for Review
+            <>
+              <button className="btn btn-secondary" onClick={() => statusMutation.mutate({ target: 'TODO' })} disabled={statusMutation.isPending}>
+                Back to To Do
+              </button>
+              <button className="btn btn-primary" onClick={() => statusMutation.mutate({ target: 'IN_REVIEW' })} disabled={statusMutation.isPending}>
+                Submit for Review
+              </button>
+            </>
+          )}
+          {isAssignee && task.status === 'IN_REVIEW' && (
+            <button className="btn btn-secondary" onClick={() => statusMutation.mutate({ target: 'IN_PROGRESS' })} disabled={statusMutation.isPending}>
+              Pull Back to In Progress
             </button>
           )}
-          {isManagerOrAdmin && task.status === 'IN_REVIEW' && (
+          {canReviewThis && task.status === 'COMPLETED' && (
+            <button className="btn btn-secondary" onClick={() => statusMutation.mutate({ target: 'IN_PROGRESS' })} disabled={statusMutation.isPending}>
+              Reopen Task
+            </button>
+          )}
+          {task.status === 'IN_REVIEW' && canReviewThis && (
             <>
               <button className="btn btn-success" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending}>
                 <CheckCircle2 size={15} /> Approve
@@ -152,11 +193,11 @@ export function TaskDetailsPage() {
               </button>
             </>
           )}
-          {isManagerOrAdmin && (
-            <>
-              <button className="btn btn-secondary" onClick={startEdit}><Edit2 size={15} /> Edit</button>
-              <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}><Trash2 size={15} /></button>
-            </>
+          {canEdit && (
+            <button className="btn btn-secondary" onClick={startEdit}><Edit2 size={15} /> Edit</button>
+          )}
+          {canDelete && (
+            <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}><Trash2 size={15} /></button>
           )}
         </div>
       </div>
@@ -238,7 +279,14 @@ export function TaskDetailsPage() {
         <div className="card">
           <div className="card-header"><h2 className="card-title">Task Metadata</h2></div>
           <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div><strong>Assignee:</strong> {task.assigneeName} ({task.assigneeEmail})</div>
+            <div>
+              <strong>Assignee:</strong>{' '}
+              <span style={{ color: task.assigneeId == null ? '#c2410c' : 'inherit', fontWeight: task.assigneeId == null ? 600 : 400 }}>
+                {task.assigneeName}
+              </span>
+              {task.assigneeEmail ? ` (${task.assigneeEmail})` : ''}
+            </div>
+            <div><strong>Reviewer:</strong> {task.reviewerName}</div>
             <div><strong>Created By:</strong> {task.createdByName}</div>
             <div><strong>Start Date:</strong> {formatDate(task.startDate)}</div>
             <div>
@@ -252,24 +300,50 @@ export function TaskDetailsPage() {
             <div><strong>Last Updated:</strong> {formatDateTime(task.updatedAt)}</div>
 
             {isManagerOrAdmin && membersQuery.data?.length > 0 && (
-              <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12, marginTop: 4 }}>
-                <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Reassign Task</label>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <select className="select" value={newAssigneeId} onChange={(e) => setNewAssigneeId(e.target.value)}>
-                    <option value="">Select member...</option>
-                    {membersQuery.data.map((m) => (
-                      <option key={m.userId} value={m.userId}>{m.fullName}</option>
-                    ))}
-                  </select>
-                  <button
-                    className="btn btn-secondary"
-                    disabled={!newAssigneeId || reassignMutation.isPending}
-                    onClick={() => reassignMutation.mutate(Number(newAssigneeId))}
-                  >
-                    Assign
-                  </button>
+              <>
+                <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12, marginTop: 4 }}>
+                  <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Assign / Reassign Task</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <select className="select" value={newAssigneeId} onChange={(e) => setNewAssigneeId(e.target.value)}>
+                      <option value="">Select member...</option>
+                      <option value="UNASSIGNED">Unassigned (Return to Pool)</option>
+                      {membersQuery.data
+                        .filter((m) => m.userId !== task.reviewerId)
+                        .map((m) => (
+                          <option key={m.userId} value={m.userId}>{m.fullName}</option>
+                        ))}
+                    </select>
+                    <button
+                      className="btn btn-secondary"
+                      disabled={!newAssigneeId || reassignMutation.isPending}
+                      onClick={() => reassignMutation.mutate(newAssigneeId === 'UNASSIGNED' ? null : Number(newAssigneeId))}
+                    >
+                      Save
+                    </button>
+                  </div>
                 </div>
-              </div>
+
+                <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
+                  <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Change Reviewer</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <select className="select" value={newReviewerId} onChange={(e) => setNewReviewerId(e.target.value)}>
+                      <option value="">Current: {task.reviewerName}</option>
+                      {membersQuery.data
+                        .filter((m) => m.userId !== task.assigneeId)
+                        .map((m) => (
+                          <option key={m.userId} value={m.userId}>{m.fullName}</option>
+                        ))}
+                    </select>
+                    <button
+                      className="btn btn-secondary"
+                      disabled={!newReviewerId || reviewerMutation.isPending}
+                      onClick={() => reviewerMutation.mutate(Number(newReviewerId))}
+                    >
+                      Set
+                    </button>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         </div>

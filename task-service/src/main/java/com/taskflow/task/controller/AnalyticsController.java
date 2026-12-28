@@ -25,7 +25,7 @@ public class AnalyticsController {
     }
 
     @GetMapping("/workload")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('WORKLOAD_VIEW_TEAM')")
     public ResponseEntity<ApiResponse<List<EmployeeWorkloadResponse>>> getWorkloads(
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getEmployeeWorkloads(actor)));

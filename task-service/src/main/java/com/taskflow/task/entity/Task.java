@@ -24,8 +24,11 @@ public class Task {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "assignee_id", nullable = false)
+    @Column(name = "assignee_id")
     private Long assigneeId;
+
+    @Column(name = "reviewer_id")
+    private Long reviewerId;
 
     @Column(name = "created_by", nullable = false)
     private Long createdBy;
@@ -99,6 +102,8 @@ public class Task {
     public void setDescription(String description) { this.description = description; }
     public Long getAssigneeId() { return assigneeId; }
     public void setAssigneeId(Long assigneeId) { this.assigneeId = assigneeId; }
+    public Long getReviewerId() { return reviewerId; }
+    public void setReviewerId(Long reviewerId) { this.reviewerId = reviewerId; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public Long getUpdatedBy() { return updatedBy; }

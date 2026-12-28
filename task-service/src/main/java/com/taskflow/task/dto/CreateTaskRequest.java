@@ -17,8 +17,11 @@ public record CreateTaskRequest(
         @Size(max = 5000, message = "Description is too long")
         String description,
 
-        @NotNull(message = "Assignee ID is required")
+        // Optional: leave null to place task in Unassigned pool so project members can Pick it
         Long assigneeId,
+
+        // Optional: defaults to creator / Project Manager
+        Long reviewerId,
 
         @NotNull(message = "Priority is required")
         TaskPriority priority,

@@ -16,6 +16,7 @@ export function CreateTaskPage() {
     title: '',
     description: '',
     assigneeId: '',
+    reviewerId: '',
     priority: 'MEDIUM',
     startDate: new Date().toISOString().slice(0, 10),
     dueDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
@@ -53,7 +54,8 @@ export function CreateTaskPage() {
       projectId: Number(form.projectId),
       title: form.title.trim(),
       description: form.description.trim() || null,
-      assigneeId: Number(form.assigneeId),
+      assigneeId: form.assigneeId ? Number(form.assigneeId) : null,
+      reviewerId: form.reviewerId ? Number(form.reviewerId) : null,
       priority: form.priority,
       startDate: form.startDate,
       dueDate: form.dueDate,
@@ -115,29 +117,50 @@ export function CreateTaskPage() {
 
             <div className="grid-2">
               <div className="form-group">
-                <label className="form-label">Assignee (Project Members Only)</label>
+                <label className="form-label">Assignee (Optional — Leave Unassigned for Pool)</label>
                 <select
                   className="select"
-                  required
                   disabled={!form.projectId || membersQuery.isLoading}
                   value={form.assigneeId}
                   onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
                 >
                   <option value="">
-                    {!form.projectId ? 'Select a project first...' : membersQuery.isLoading ? 'Loading members...' : 'Select assignee...'}
+                    {!form.projectId
+                      ? 'Select a project first...'
+                      : 'Unassigned (Pool — employees can Pick)'}
                   </option>
                   {members.map((m) => (
                     <option key={m.userId} value={m.userId}>{m.fullName} ({m.email})</option>
                   ))}
                 </select>
                 {form.projectId && !membersQuery.isLoading && !members.length && (
-                  <span className="form-error">
-                    No members in this project yet.{' '}
-                    <Link to="/projects/$projectId/members" params={{ projectId: form.projectId }}>Add members first</Link>.
+                  <span className="form-hint">
+                    No members yet — you can still create it Unassigned, or{' '}
+                    <Link to="/projects/$projectId/members" params={{ projectId: form.projectId }}>add members</Link>.
                   </span>
                 )}
               </div>
 
+              <div className="form-group">
+                <label className="form-label">Reviewer (Who Approves / Rejects)</label>
+                <select
+                  className="select"
+                  disabled={!form.projectId || membersQuery.isLoading}
+                  value={form.reviewerId}
+                  onChange={(e) => setForm({ ...form, reviewerId: e.target.value })}
+                >
+                  <option value="">Default: Me (Task Creator)</option>
+                  {members
+                    .filter((m) => String(m.userId) !== String(form.assigneeId))
+                    .map((m) => (
+                      <option key={m.userId} value={m.userId}>{m.fullName} ({m.email})</option>
+                    ))}
+                </select>
+                <span className="form-hint">Must be different from Assignee (no self-approval).</span>
+              </div>
+            </div>
+
+            <div className="grid-2">
               <div className="form-group">
                 <label className="form-label">Priority</label>
                 <select className="select" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}>
@@ -147,6 +170,7 @@ export function CreateTaskPage() {
                   <option value="CRITICAL">CRITICAL</option>
                 </select>
               </div>
+              <div />
             </div>
 
             <div className="grid-2">

@@ -42,6 +42,8 @@ export const tasksApi = {
   create: (payload) => api.post('/tasks', payload).then((r) => r.data.data),
   update: (id, payload) => api.put(`/tasks/${id}`, payload).then((r) => r.data.data),
   reassign: (id, assigneeId) => api.patch(`/tasks/${id}/assign`, { assigneeId }).then((r) => r.data.data),
+  claim: (id) => api.post(`/tasks/${id}/claim`).then((r) => r.data.data),
+  assignReviewer: (id, reviewerId) => api.patch(`/tasks/${id}/reviewer`, { reviewerId }).then((r) => r.data.data),
   updateStatus: (id, status, note) => api.patch(`/tasks/${id}/status`, { status, note }).then((r) => r.data.data),
   approve: (id) => api.post(`/tasks/${id}/approve`).then((r) => r.data.data),
   reject: (id, reason) => api.post(`/tasks/${id}/reject`, { reason }).then((r) => r.data.data),

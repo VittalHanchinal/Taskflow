@@ -12,6 +12,7 @@ import {
   Menu,
   Plus,
   Settings,
+  ShieldCheck,
   UserCog,
   Users,
   X,
@@ -20,10 +21,23 @@ import { useAuth, getHomePathForRole } from '../auth/AuthContext';
 import { RoleBadge } from './Badges';
 import { getInitials } from '../utils/format';
 
+const ICON_MAP = {
+  LayoutDashboard,
+  FolderKanban,
+  KanbanSquare,
+  CheckSquare,
+  Users,
+  UserCog,
+  ShieldCheck,
+  BarChart3,
+  Settings,
+};
+
 function getTopbarTitle(path = '') {
   if (path.startsWith('/admin/dashboard')) return 'Admin Dashboard';
   if (path.startsWith('/manager/dashboard')) return 'Project Manager Dashboard';
   if (path.startsWith('/employee/dashboard')) return 'Employee Dashboard';
+  if (path.startsWith('/admin/access-control')) return 'Access Control';
   if (path.startsWith('/admin/users')) return 'Users';
   if (path.startsWith('/teams')) return 'Teams';
   if (path === '/projects/new') return 'Create Project';
@@ -37,12 +51,12 @@ function getTopbarTitle(path = '') {
   if (path.startsWith('/tasks/')) return 'Task Details';
   if (path.startsWith('/workload')) return 'Reports & Workload';
   if (path.startsWith('/my-tasks')) return 'My Tasks';
-  if (path.startsWith('/profile')) return 'Settings';
+  if (path.startsWith('/profile')) return 'My Profile';
   return 'TaskFlow';
 }
 
 export function AppLayout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, menus, homeRoute, hasPermission, logout } = useAuth();
   const navigate = useNavigate();
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
@@ -54,20 +68,21 @@ export function AppLayout({ children }) {
   };
 
   const role = user?.role;
-  const isAdmin = role === 'ADMIN';
-  const isManager = role === 'PROJECT_MANAGER';
-  const canCreate = isAdmin || isManager;
+  const canCreate = hasPermission('TASK_CREATE');
 
-  const navLinks = [
-    { to: getHomePathForRole(role), label: 'Dashboard', icon: LayoutDashboard },
-    { to: '/projects', label: 'Projects', icon: FolderKanban },
-    { to: '/tasks/board', label: 'Kanban Board', icon: KanbanSquare },
-    { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
-    { to: '/teams', label: 'Teams', icon: Users },
-    ...(isAdmin ? [{ to: '/admin/users', label: 'Users', icon: UserCog }] : []),
-    { to: '/workload', label: isAdmin || isManager ? 'Reports' : 'My Workload', icon: BarChart3 },
-    { to: '/profile', label: 'Settings', icon: Settings },
-  ];
+  // Dynamic sidebar from MySQL metadata (falls back safely if menus failed to load)
+  const navLinks =
+    menus.length > 0
+      ? menus.map((m) => ({
+          to: m.path,
+          label: m.label,
+          icon: ICON_MAP[m.icon] || LayoutDashboard,
+        }))
+      : [
+          { to: homeRoute || getHomePathForRole(role), label: 'Dashboard', icon: LayoutDashboard },
+          { to: '/projects', label: 'Projects', icon: FolderKanban },
+          { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
+        ];
 
   return (
     <div className="app-shell">

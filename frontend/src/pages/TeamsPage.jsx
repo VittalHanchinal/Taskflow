@@ -10,10 +10,13 @@ import { EmptyState, ErrorAlert, LoadingState, SuccessAlert } from '../component
 import { formatDate } from '../utils/format';
 
 export function TeamsPage() {
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const isAdmin = user?.role === 'ADMIN';
-  const canAssignProject = isAdmin || user?.role === 'PROJECT_MANAGER';
+  const canCreate = hasPermission('TEAM_CREATE');
+  const canEdit = hasPermission('TEAM_EDIT');
+  const canDelete = hasPermission('TEAM_DELETE');
+  const isAdmin = canEdit;
+  const canAssignProject = hasPermission('TEAM_ASSIGN_PROJECT');
 
   const [search, setSearch] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState(null);
@@ -50,7 +53,7 @@ export function TeamsPage() {
   const usersQuery = useQuery({
     queryKey: ['users', 'active-picklist'],
     queryFn: () => usersApi.list({ active: true, size: 100 }),
-    enabled: isAdmin,
+    enabled: canCreate || canEdit,
   });
 
   const projectsQuery = useQuery({
@@ -157,7 +160,7 @@ export function TeamsPage() {
           <h1 className="page-title">Teams</h1>
           <p className="page-subtitle">Group users into reusable teams and add an entire team to any project.</p>
         </div>
-        {isAdmin && (
+        {canCreate && (
           <button className="btn btn-primary" onClick={() => { setCreateError(''); setShowCreate(true); }}>
             <Plus size={15} /> Create Team
           </button>
@@ -182,8 +185,8 @@ export function TeamsPage() {
         <div className="card">
           <EmptyState
             title="No teams yet"
-            description={isAdmin ? 'Create a team like Backend Team or QA Team to group employees.' : 'You are not assigned to any team yet.'}
-            action={isAdmin && <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> Create Team</button>}
+            description={canCreate ? 'Create a team like Backend Team or QA Team to group employees.' : 'You are not assigned to any team yet.'}
+            action={canCreate && <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> Create Team</button>}
           />
         </div>
       ) : (
@@ -239,25 +242,29 @@ export function TeamsPage() {
                       Lead: <strong>{activeTeam.leadName || 'Not assigned'}</strong> · {activeTeam.memberCount} member(s)
                     </p>
                   </div>
-                  {isAdmin && (
+                  {(canEdit || canDelete) && (
                     <div className="header-actions">
-                      <button
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => {
-                          setEditError('');
-                          setEditForm({
-                            name: activeTeam.name,
-                            description: activeTeam.description || '',
-                            leadId: activeTeam.leadId ? String(activeTeam.leadId) : '',
-                          });
-                          setShowEdit(true);
-                        }}
-                      >
-                        <Edit2 size={14} /> Edit
-                      </button>
-                      <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>
-                        <Trash2 size={14} /> Delete
-                      </button>
+                      {canEdit && (
+                        <button
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => {
+                            setEditError('');
+                            setEditForm({
+                              name: activeTeam.name,
+                              description: activeTeam.description || '',
+                              leadId: activeTeam.leadId ? String(activeTeam.leadId) : '',
+                            });
+                            setShowEdit(true);
+                          }}
+                        >
+                          <Edit2 size={14} /> Edit
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button className="btn btn-danger btn-sm" onClick={() => setConfirmDelete(true)}>
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

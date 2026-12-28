@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow — Metadata-Driven Access Control Guide &amp; Block Diagram</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 60px;
+      font-family: "Segoe UI", Inter, Arial, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      line-height: 1.55;
+    }
+    .container { max-width: 1000px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(90deg, #dc2626, #ea580c 55%, #f59e0b);
+      color: #fff;
+      padding: 24px 28px;
+      border-radius: 16px;
+      margin-bottom: 24px;
+      box-shadow: 0 8px 24px rgba(234, 88, 12, 0.18);
+    }
+    .hero h1 { margin: 0 0 6px; font-size: 24px; }
+    .hero p { margin: 0; opacity: 0.94; font-size: 14px; }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    h2 { margin: 0 0 14px; font-size: 18px; color: #0f172a; }
+    h3 { margin: 14px 0 6px; font-size: 15px; color: #1e293b; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .box {
+      border-radius: 12px;
+      padding: 14px 16px;
+      border: 2px solid #cbd5e1;
+      background: #f8fafc;
+    }
+    .box.red { border-color: #dc2626; background: #fef2f2; }
+    .box.green { border-color: #16a34a; background: #f0fdf4; }
+    .box.slate { border-color: #475569; background: #f1f5f9; }
+    .box.orange { border-color: #ea580c; background: #fff7ed; }
+    .box.blue { border-color: #0284c7; background: #f0f9ff; }
+    .box-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .badge.red { background: #dc2626; color: #fff; }
+    .badge.green { background: #16a34a; color: #fff; }
+    .badge.orange { background: #ea580c; color: #fff; }
+    .badge.blue { background: #0284c7; color: #fff; }
+    .muted { color: #475569; font-size: 13px; }
+    .arrow-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      text-align: center;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 0;
+    }
+    .arrow-single {
+      text-align: center;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 0;
+    }
+    .layer3 {
+      display: grid;
+      grid-template-columns: 1fr 110px 1fr;
+      gap: 10px;
+      align-items: center;
+    }
+    .feign-bridge {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #c2410c;
+      background: #fff7ed;
+      border: 1.5px dashed #ea580c;
+      border-radius: 10px;
+      padding: 10px 6px;
+    }
+    .table-pill {
+      background: #fff;
+      border: 1.5px solid #0284c7;
+      border-radius: 8px;
+      padding: 8px 6px;
+      text-align: center;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      color: #0369a1;
+    }
+    .table-pill.main {
+      border-color: #dc2626;
+      color: #b91c1c;
+      background: #fef2f2;
+    }
+    .flow-step {
+      border-radius: 10px;
+      padding: 12px;
+      border: 2px solid #cbd5e1;
+      background: #fff;
+      position: relative;
+      font-size: 13px;
+    }
+    .flow-step.check { border-color: #ea580c; background: #fff7ed; }
+    .flow-step.ok { border-color: #16a34a; background: #f0fdf4; }
+    .flow-step.block { border-color: #dc2626; background: #fef2f2; }
+    .step-num {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      color: #fff;
+      background: #0f172a;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    code {
+      font-family: Consolas, monospace;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 12.5px;
+      color: #0f172a;
+    }
+    ul { margin: 6px 0 0; padding-left: 20px; font-size: 14px; }
+    li { margin-bottom: 5px; }
+    .chip {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      margin-left: 6px;
+    }
+    .chip.block { border-color: #dc2626; color: #b91c1c; }
+    @media (max-width: 720px) {
+      .grid-2, .grid-3, .grid-4, .grid-5, .layer3 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .card { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <h1>TaskFlow — Metadata-Driven Access Control</h1>
+      <p>Plain-English Architecture &amp; Block Diagrams • Dynamic Roles, Permissions Matrix &amp; Feature Flags</p>
+    </div>
+
+    <!-- BLOCK DIAGRAM 1 -->
+    <div class="card">
+      <h2>1. System Block Diagram (4 Layers)</h2>
+
+      <div class="grid-2">
+        <div class="box red">
+          <div class="box-title">
+            <span>Admin Screen (React :5173)</span>
+            <span class="badge red">Write</span>
+          </div>
+          <div class="muted"><code>/admin/access-control</code> — Roles, Checkbox Matrix &amp; Feature Flags (Admin only).</div>
+        </div>
+        <div class="box green">
+          <div class="box-title">
+            <span>User Screens (React :5173)</span>
+            <span class="badge green">Read</span>
+          </div>
+          <div class="muted"><code>AuthContext</code> loads rules once → Sidebar menus, <code>&lt;Protected&gt;</code> routes &amp; <code>&lt;Can&gt;</code> buttons.</div>
+        </div>
+      </div>
+
+      <div class="arrow-row">
+        <div style="color:#dc2626;">↓ ① Save checkboxes (PUT)</div>
+        <div style="color:#16a34a;">↑ ④ Load rules (JSON) &nbsp;&nbsp; ↓ ⑤ API calls</div>
+      </div>
+
+      <div class="box slate" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+        <div>
+          <strong style="font-size:14px;">Layer 2 — API Gateway (:8080)</strong>
+          <span class="muted"> — Middleware Security Gate</span>
+        </div>
+        <div>
+          <span class="chip">Checks JWT</span>
+          <span class="chip">Strips fake headers</span>
+          <span class="chip block">Blocks /internal/**</span>
+        </div>
+      </div>
+
+      <div class="arrow-row">
+        <div style="color:#c2410c;">↓ /api/v1/access/** &amp; /api/v1/auth/me/access</div>
+        <div style="color:#c2410c;">↓ /api/v1/projects/** &amp; /api/v1/tasks/**</div>
+      </div>
+
+      <div class="layer3">
+        <div class="box orange">
+          <div class="box-title">
+            <span>Auth Service (:8081)</span>
+            <span class="badge orange">Brain</span>
+          </div>
+          <div class="muted">Saves &amp; serves metadata. Evaluates Flags → Overrides → Role. Clears cache when Admin edits a rule.</div>
+        </div>
+
+        <div class="feign-bridge">
+          ←── Feign ──→<br />
+          Secret Key<br />
+          <span style="font-weight:400; color:#7c2d12;">(60s cache)</span>
+        </div>
+
+        <div class="box orange">
+          <div class="box-title">
+            <span>Project (:8082) &amp; Task (:8083)</span>
+            <span class="badge orange">Enforce</span>
+          </div>
+          <div class="muted">Checks permissions once inside <code>JwtAuthenticationFilter</code>. Uses <code>@perm.has('...')</code> → <strong style="color:#16a34a;">200 OK</strong> / <strong style="color:#dc2626;">403 Block</strong>.</div>
+        </div>
+      </div>
+
+      <div class="layer3" style="margin-top:0;">
+        <div class="arrow-single" style="color:#0284c7;">↓ ↑ ② Read &amp; Save SQL</div>
+        <div></div>
+        <div></div>
+      </div>
+
+      <div class="box blue">
+        <div class="box-title">
+          <span>Layer 4 — MySQL Database (:3306 • <code>taskflow_auth</code>)</span>
+          <span class="badge blue">5 Tables</span>
+        </div>
+        <div class="grid-5" style="margin-top:10px;">
+          <div class="table-pill">roles</div>
+          <div class="table-pill">permissions</div>
+          <div class="table-pill main">role_permissions</div>
+          <div class="table-pill">user_permission_overrides</div>
+          <div class="table-pill">feature_flags</div>
+        </div>
+        <div class="muted" style="margin-top:8px;">+ Adds <code>users.role_id</code> pointing to <code>roles.id</code> (keeps <code>users.role</code> so existing data stays safe).</div>
+      </div>
+    </div>
+
+    <!-- BLOCK DIAGRAM 2 -->
+    <div class="card">
+      <h2>2. Permission Check Block Diagram (Decision Order)</h2>
+      <div class="grid-4">
+        <div class="flow-step check">
+          <span class="step-num">CHECK 1</span>
+          <div><strong>feature_flags</strong></div>
+          <div class="muted">Is this feature ON for everyone?</div>
+          <div style="margin-top:6px; font-weight:700; color:#dc2626;">OFF → STOP &amp; BLOCK</div>
+          <div style="font-weight:700; color:#16a34a;">ON → Go to Check 2 →</div>
+        </div>
+        <div class="flow-step check">
+          <span class="step-num">CHECK 2</span>
+          <div><strong>overrides</strong></div>
+          <div class="muted">Special ALLOW or DENY for this 1 user?</div>
+          <div style="margin-top:6px; font-weight:700; color:#16a34a;">ALLOW → ALLOWED</div>
+          <div style="font-weight:700; color:#dc2626;">DENY → 403 BLOCK</div>
+          <div style="font-weight:600; color:#475569;">None → Check 3 →</div>
+        </div>
+        <div class="flow-step check">
+          <span class="step-num">CHECK 3</span>
+          <div><strong>role_permissions</strong></div>
+          <div class="muted">Is the checkbox ticked for this role?</div>
+          <div style="margin-top:6px; font-weight:700; color:#16a34a;">Ticked → ALLOWED</div>
+          <div style="font-weight:700; color:#dc2626;">Unticked → 403 BLOCK</div>
+        </div>
+        <div class="flow-step ok">
+          <span class="step-num" style="background:#16a34a;">RESULT</span>
+          <div><strong>200 OK or 403</strong></div>
+          <div class="muted">React hides forbidden buttons automatically, and Java blocks direct API calls with <code>403 Forbidden</code>.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- REAL EXAMPLE -->
+    <div class="card">
+      <h2>3. Real-Life Example (Untick <code>PROJECT_DELETE</code> for Manager)</h2>
+      <ol style="margin:6px 0 0; padding-left:20px; font-size:14px;">
+        <li><strong>Admin</strong> opens <code>/admin/access-control</code>, unticks <code>PROJECT_DELETE</code> under <code>PROJECT_MANAGER</code>, and clicks <strong>Save</strong>.</li>
+        <li>React sends <code>PUT /api/v1/access/roles/2/permissions</code> through <strong>API Gateway (:8080)</strong>.</li>
+        <li><strong>Auth Service (:8081)</strong> confirms Admin has <code>ACCESS_MANAGE</code>, deletes that row in <strong>MySQL</strong>, and clears cached rules.</li>
+        <li>Next time a <strong>Project Manager</strong> refreshes the page, React gets the new JSON from <code>GET /api/v1/auth/me/access</code> and hides the <strong>Delete Project</strong> button.</li>
+        <li>Even if they call the Delete API manually in Postman, <strong>Project Service (:8082)</strong> checks Auth Service via OpenFeign and returns <strong>403 Forbidden</strong>.</li>
+      </ol>
+    </div>
+
+    <!-- BUILD ORDER -->
+    <div class="card">
+      <h2>4. Exact Build Order (No Guesswork)</h2>
+      <div class="grid-3">
+        <div class="box">
+          <strong>Step 1 — Database</strong>
+          <div class="muted"><code>database/06_taskflow_access_metadata.sql</code> (5 tables + starting seed data)</div>
+        </div>
+        <div class="box">
+          <strong>Step 2 — Auth Service (:8081)</strong>
+          <div class="muted"><code>AccessController</code>, <code>AccessMetadataService</code>, <code>/me/access</code>, <code>/internal/users/{id}/access</code></div>
+        </div>
+        <div class="box">
+          <strong>Step 3 — Gateway (:8080)</strong>
+          <div class="muted">Add <code>/api/v1/access/**</code> to Auth route in <code>application.properties</code></div>
+        </div>
+        <div class="box">
+          <strong>Step 4 — Project &amp; Task</strong>
+          <div class="muted"><code>PermissionChecker</code>, Feign call in <code>JwtAuthenticationFilter</code>, swap <code>@PreAuthorize</code></div>
+        </div>
+        <div class="box">
+          <strong>Step 5 — Frontend (:5173)</strong>
+          <div class="muted"><code>accessApi.js</code>, <code>Can.jsx</code>, <code>AccessControlPage.jsx</code>, dynamic Sidebar &amp; Routes</div>
+        </div>
+        <div class="box">
+          <strong>Step 6 — Verify Live</strong>
+          <div class="muted">Compile all 4 Java services, build React, toggle a checkbox live as Admin</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

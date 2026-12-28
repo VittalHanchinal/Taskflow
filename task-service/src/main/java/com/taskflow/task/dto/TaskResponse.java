@@ -15,6 +15,8 @@ public record TaskResponse(
         Long assigneeId,
         String assigneeName,
         String assigneeEmail,
+        Long reviewerId,
+        String reviewerName,
         Long createdBy,
         String createdByName,
         Long updatedBy,

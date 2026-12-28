@@ -8,10 +8,10 @@ import { RoleBadge } from '../components/Badges';
 import { ErrorAlert } from '../components/UI';
 
 export function CreateProjectPage() {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = hasPermission('PROJECT_ASSIGN_PM');
 
   const [error, setError] = useState('');
   const [memberSearch, setMemberSearch] = useState('');

@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 860" width="1440" height="860" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <linearGradient id="brandGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="55%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="115%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a"/>
+    </marker>
+    <marker id="arrowOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+    <marker id="arrowSlate" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1440" height="860" fill="url(#bgGrad)"/>
+
+  <!-- Header Banner -->
+  <rect x="0" y="0" width="1440" height="86" fill="url(#brandGrad)"/>
+  <rect x="36" y="21" width="44" height="44" rx="10" fill="#ffffff" fill-opacity="0.2"/>
+  <text x="58" y="50" text-anchor="middle" font-size="20" font-weight="800" fill="#ffffff">TF</text>
+  <text x="96" y="42" font-size="24" font-weight="800" fill="#ffffff">TaskFlow — Metadata-Driven Access Control (RBAC)</text>
+  <text x="96" y="65" font-size="14" fill="#fef2f2">Target Architecture Blueprint: Dynamic Roles, Permissions Matrix, Menus &amp; Feature Flags (Zero Hardcoded Roles)</text>
+  <rect x="1220" y="25" width="184" height="36" rx="18" fill="#ffffff" fill-opacity="0.2"/>
+  <text x="1312" y="48" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">No Code Edit to Toggle</text>
+
+  <!-- Column headers -->
+  <text x="172" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b" letter-spacing="1">1. FRONTEND (REACT :5173)</text>
+  <text x="485" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b" letter-spacing="1">2. API GATEWAY (:8080)</text>
+  <text x="802" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b" letter-spacing="1">3. AUTH SERVICE (:8081) + MYSQL</text>
+  <text x="1212" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b" letter-spacing="1">4. MICROSERVICES (ENFORCEMENT)</text>
+
+  <!-- Admin Access Control UI Card -->
+  <g filter="url(#shadow)">
+    <rect x="36" y="138" width="272" height="198" rx="14" fill="#ffffff" stroke="#dc2626" stroke-width="2"/>
+    <rect x="36" y="138" width="272" height="40" rx="14" fill="#dc2626"/>
+    <rect x="36" y="164" width="272" height="14" fill="#dc2626"/>
+    <text x="172" y="164" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Admin Access Control UI</text>
+    <text x="172" y="200" text-anchor="middle" font-size="13" font-weight="700" fill="#dc2626">/admin/access-control</text>
+    <text x="56" y="226" font-size="13" fill="#334155">• <tspan font-weight="600">Roles Tab:</tspan> View &amp; create custom roles</text>
+    <text x="66" y="245" font-size="12" fill="#64748b">(e.g., QA_LEAD, TEAM_LEAD, VIEWER)</text>
+    <text x="56" y="272" font-size="13" fill="#334155">• <tspan font-weight="600">Matrix Tab:</tspan> Role × Permission toggles</text>
+    <text x="56" y="298" font-size="13" fill="#334155">• <tspan font-weight="600">Feature Flags:</tspan> Live ON / OFF switches</text>
+    <text x="66" y="317" font-size="12" fill="#64748b">TEAM_GROUPING, KANBAN_DRAG_DROP</text>
+  </g>
+
+  <!-- React Consumer UI Card -->
+  <g filter="url(#shadow)">
+    <rect x="36" y="382" width="272" height="236" rx="14" fill="#ffffff" stroke="#16a34a" stroke-width="2"/>
+    <rect x="36" y="382" width="272" height="40" rx="14" fill="#16a34a"/>
+    <rect x="36" y="408" width="272" height="14" fill="#16a34a"/>
+    <text x="172" y="408" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Dynamic React App (:5173)</text>
+    <text x="56" y="446" font-size="13" font-weight="700" fill="#15803d">AuthContext.jsx</text>
+    <text x="56" y="465" font-size="12" fill="#475569">Fetches GET /api/v1/auth/me/access</text>
+    <text x="56" y="483" font-size="12" fill="#475569">Exposes hasPermission(), hasFeature(), menus</text>
+    <line x1="52" y1="498" x2="292" y2="498" stroke="#e2e8f0"/>
+    <text x="56" y="520" font-size="13" fill="#334155">• <tspan font-weight="600">AppLayout.jsx:</tspan> Sidebar from menus[]</text>
+    <text x="56" y="544" font-size="13" fill="#334155">• <tspan font-weight="600">router.jsx:</tspan> &lt;Protected permission="..."&gt;</text>
+    <text x="56" y="568" font-size="13" fill="#334155">• <tspan font-weight="600">Can.jsx:</tspan> &lt;Can permission="TASK_APPROVE"&gt;</text>
+    <rect x="56" y="582" width="232" height="24" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="172" y="598" text-anchor="middle" font-size="12" font-weight="600" fill="#166534">0 hardcoded role === 'ADMIN' checks</text>
+  </g>
+
+  <!-- API Gateway Card -->
+  <g filter="url(#shadow)">
+    <rect x="376" y="254" width="218" height="224" rx="14" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+    <rect x="376" y="254" width="218" height="40" rx="14" fill="#334155"/>
+    <rect x="376" y="280" width="218" height="14" fill="#334155"/>
+    <text x="485" y="280" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">API Gateway (:8080)</text>
+    <text x="396" y="318" font-size="13" font-weight="600" fill="#0f172a">Spring Cloud Gateway</text>
+    <text x="396" y="342" font-size="12" fill="#475569">• Validates JWT &amp; strips spoofed</text>
+    <text x="406" y="359" font-size="12" fill="#475569">X-User-* / X-Internal-* headers</text>
+    <text x="396" y="384" font-size="12" fill="#dc2626" font-weight="600">• Blocks /internal/** from public</text>
+    <line x1="392" y1="398" x2="578" y2="398" stroke="#e2e8f0"/>
+    <text x="396" y="420" font-size="12" font-weight="700" fill="#0f172a">NEW Route Predicate:</text>
+    <rect x="396" y="430" width="178" height="32" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+    <text x="485" y="451" text-anchor="middle" font-size="12" font-weight="700" fill="#b91c1c">/api/v1/access/** → :8081</text>
+  </g>
+
+  <!-- Auth Service Card -->
+  <g filter="url(#shadow)">
+    <rect x="656" y="138" width="292" height="242" rx="14" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+    <rect x="656" y="138" width="292" height="40" rx="14" fill="#ea580c"/>
+    <rect x="656" y="164" width="292" height="14" fill="#ea580c"/>
+    <text x="802" y="164" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Auth Service (:8081)</text>
+    <text x="676" y="200" font-size="13" font-weight="700" fill="#c2410c">AccessController &amp; MetadataService</text>
+    <text x="676" y="224" font-size="12" fill="#334155">GET   /api/v1/auth/me/access</text>
+    <text x="676" y="244" font-size="12" fill="#334155">GET/POST /api/v1/access/roles</text>
+    <text x="676" y="264" font-size="12" fill="#334155">GET   /api/v1/access/permissions</text>
+    <text x="676" y="284" font-size="12" fill="#334155">GET/PUT /access/roles/{id}/permissions</text>
+    <text x="676" y="304" font-size="12" fill="#334155">GET/PATCH /access/features/{code}</text>
+    <line x1="672" y1="316" x2="932" y2="316" stroke="#e2e8f0"/>
+    <rect x="676" y="326" width="252" height="40" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="802" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#c2410c">INTERNAL (X-Internal-Service-Key)</text>
+    <text x="802" y="359" text-anchor="middle" font-size="12" fill="#9a3412">GET /internal/users/{id}/access</text>
+  </g>
+
+  <!-- MySQL Metadata DB Card -->
+  <g filter="url(#shadow)">
+    <rect x="656" y="422" width="292" height="196" rx="14" fill="#ffffff" stroke="#0284c7" stroke-width="2"/>
+    <rect x="656" y="422" width="292" height="40" rx="14" fill="#0284c7"/>
+    <rect x="656" y="448" width="292" height="14" fill="#0284c7"/>
+    <text x="802" y="448" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">MySQL: taskflow_auth</text>
+    <text x="676" y="484" font-size="12" font-weight="700" fill="#0369a1">06_taskflow_access_metadata.sql</text>
+    <text x="676" y="508" font-size="12" fill="#334155">• <tspan font-weight="700">roles</tspan> (id, code, display_name, home_route)</text>
+    <text x="676" y="528" font-size="12" fill="#334155">• <tspan font-weight="700">permissions</tspan> (code, module, ACTION|MENU|FEATURE)</text>
+    <text x="676" y="548" font-size="12" fill="#334155">• <tspan font-weight="700">role_permissions</tspan> (role_id, permission_id)</text>
+    <text x="676" y="568" font-size="12" fill="#334155">• <tspan font-weight="700">user_permission_overrides</tspan> (ALLOW | DENY)</text>
+    <text x="676" y="588" font-size="12" fill="#334155">• <tspan font-weight="700">feature_flags</tspan> (code, enabled, updated_at)</text>
+    <text x="676" y="608" font-size="12" fill="#64748b">+ users.role_id FK (keeps users.role for safety)</text>
+  </g>
+
+  <!-- Project Service Card -->
+  <g filter="url(#shadow)">
+    <rect x="1038" y="138" width="364" height="196" rx="14" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+    <rect x="1038" y="138" width="364" height="40" rx="14" fill="#c2410c"/>
+    <rect x="1038" y="164" width="364" height="14" fill="#c2410c"/>
+    <text x="1220" y="164" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Project Service (:8082)</text>
+    <text x="1058" y="200" font-size="13" font-weight="700" fill="#0f172a">Dynamic Permission Enforcement</text>
+    <text x="1058" y="224" font-size="12" fill="#475569">• OpenFeign fetches /internal/users/{id}/access</text>
+    <text x="1058" y="243" font-size="12" fill="#475569">• AuthPrincipal stores Set&lt;String&gt; permissions</text>
+    <text x="1058" y="262" font-size="12" fill="#475569">• @Component("perm") PermissionChecker</text>
+    <rect x="1058" y="276" width="324" height="42" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="1220" y="294" text-anchor="middle" font-size="12" font-family="Consolas, monospace" fill="#b91c1c">@PreAuthorize("@perm.has('PROJECT_DELETE')")</text>
+    <text x="1220" y="310" text-anchor="middle" font-size="12" font-family="Consolas, monospace" fill="#b91c1c">@PreAuthorize("@perm.has('TEAM_CREATE')")</text>
+  </g>
+
+  <!-- Task Service Card -->
+  <g filter="url(#shadow)">
+    <rect x="1038" y="382" width="364" height="236" rx="14" fill="#ffffff" stroke="#ea580c" stroke-width="2"/>
+    <rect x="1038" y="382" width="364" height="40" rx="14" fill="#c2410c"/>
+    <rect x="1038" y="408" width="364" height="14" fill="#c2410c"/>
+    <text x="1220" y="408" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">Task Service (:8083)</text>
+    <text x="1058" y="446" font-size="13" font-weight="700" fill="#0f172a">Dynamic Permission Enforcement</text>
+    <text x="1058" y="470" font-size="12" fill="#475569">• OpenFeign fetches /internal/users/{id}/access</text>
+    <text x="1058" y="489" font-size="12" fill="#475569">• AuthPrincipal stores Set&lt;String&gt; permissions</text>
+    <text x="1058" y="508" font-size="12" fill="#475569">• @Component("perm") PermissionChecker</text>
+    <rect x="1058" y="522" width="324" height="42" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="1220" y="540" text-anchor="middle" font-size="12" font-family="Consolas, monospace" fill="#b91c1c">@PreAuthorize("@perm.has('TASK_APPROVE')")</text>
+    <text x="1220" y="556" text-anchor="middle" font-size="12" font-family="Consolas, monospace" fill="#b91c1c">@PreAuthorize("@perm.has('TASK_REJECT')")</text>
+    <text x="1058" y="592" font-size="12" fill="#64748b">Phase 2 (optional): task_status_meta, task_transitions</text>
+  </g>
+
+  <!-- ARROWS -->
+  <!-- Admin -> Gateway -->
+  <path d="M 308 236 C 344 236, 344 316, 376 316" fill="none" stroke="#dc2626" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+  <rect x="315" y="210" width="54" height="22" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="342" y="225" text-anchor="middle" font-size="11" font-weight="700" fill="#b91c1c">PUT</text>
+
+  <!-- React <-> Gateway -->
+  <path d="M 308 500 C 344 500, 344 416, 376 416" fill="none" stroke="#16a34a" stroke-width="2.5" marker-end="url(#arrowGreen)" marker-start="url(#arrowGreen)"/>
+  <rect x="312" y="510" width="60" height="22" rx="6" fill="#f0fdf4" stroke="#86efac"/>
+  <text x="342" y="525" text-anchor="middle" font-size="11" font-weight="700" fill="#166534">JSON</text>
+
+  <!-- Gateway -> Auth -->
+  <path d="M 594 342 C 626 342, 626 264, 656 264" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arrowSlate)" marker-start="url(#arrowSlate)"/>
+
+  <!-- Auth <-> MySQL -->
+  <line x1="802" y1="380" x2="802" y2="422" stroke="#0284c7" stroke-width="2.5" marker-end="url(#arrowSlate)" marker-start="url(#arrowSlate)"/>
+  <text x="862" y="406" text-anchor="middle" font-size="11" font-weight="600" fill="#0369a1">SQL Read / Save</text>
+
+  <!-- Auth -> Project (Internal Feign) -->
+  <path d="M 948 258 C 992 258, 992 236, 1038 236" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="7 4" marker-end="url(#arrowOrange)"/>
+  <!-- Auth -> Task (Internal Feign) -->
+  <path d="M 948 346 C 992 346, 992 486, 1038 486" fill="none" stroke="#ea580c" stroke-width="2.5" stroke-dasharray="7 4" marker-end="url(#arrowOrange)"/>
+  <rect x="954" y="346" width="76" height="40" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+  <text x="992" y="363" text-anchor="middle" font-size="11" font-weight="700" fill="#c2410c">OpenFeign</text>
+  <text x="992" y="378" text-anchor="middle" font-size="11" fill="#9a3412">60s cache</text>
+
+  <!-- Bottom Formula & Migration Bar -->
+  <g filter="url(#shadow)">
+    <rect x="36" y="654" width="1366" height="92" rx="14" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+    <text x="64" y="684" font-size="13" font-weight="800" fill="#0f172a">EFFECTIVE PERMISSION FORMULA (Single Source of Truth in Auth Service):</text>
+    <rect x="64" y="698" width="220" height="32" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+    <text x="174" y="719" text-anchor="middle" font-size="13" font-weight="700" fill="#b91c1c">Role Permissions</text>
+    <text x="304" y="720" text-anchor="middle" font-size="18" font-weight="800" fill="#16a34a">∪</text>
+    <rect x="324" y="698" width="236" height="32" rx="8" fill="#f0fdf4" stroke="#86efac"/>
+    <text x="442" y="719" text-anchor="middle" font-size="13" font-weight="700" fill="#166534">User ALLOW Overrides</text>
+    <text x="580" y="720" text-anchor="middle" font-size="18" font-weight="800" fill="#dc2626">−</text>
+    <rect x="600" y="698" width="236" height="32" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+    <text x="718" y="719" text-anchor="middle" font-size="13" font-weight="700" fill="#b91c1c">User DENY Overrides</text>
+    <text x="858" y="720" text-anchor="middle" font-size="18" font-weight="800" fill="#334155">=</text>
+    <rect x="878" y="698" width="496" height="32" rx="8" fill="#fff7ed" stroke="#fdba74"/>
+    <text x="1126" y="719" text-anchor="middle" font-size="13" font-weight="700" fill="#c2410c">{ permissions[], menus[], features{}, homeRoute }</text>
+  </g>
+
+  <!-- Step Footer Strip -->
+  <rect x="36" y="768" width="1366" height="62" rx="12" fill="#0f172a"/>
+  <text x="64" y="794" font-size="12" font-weight="700" fill="#f59e0b">IMPLEMENTATION ORDER:</text>
+  <text x="64" y="814" font-size="12" fill="#f8fafc">1. SQL (06_taskflow_access_metadata.sql)   →   2. Auth Service (AccessController + /internal)   →   3. Project &amp; Task (@perm.has)   →   4. React (&lt;Can&gt;, menus, /admin/access-control)   →   5. WCAG a11y</text>
+</svg>

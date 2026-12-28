@@ -1,8 +1,6 @@
 package com.taskflow.task.dto;
 
-import jakarta.validation.constraints.NotNull;
-
 public record ReassignTaskRequest(
-        @NotNull(message = "Assignee ID is required")
+        // Nullable: null moves the task back to the Unassigned pool
         Long assigneeId
 ) {}

@@ -24,7 +24,7 @@ public class ProjectController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('PROJECT_CREATE')")
     public ResponseEntity<ApiResponse<ProjectResponse>> createProject(
             @Valid @RequestBody CreateProjectRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -42,8 +42,7 @@ public class ProjectController {
             @RequestParam(defaultValue = "desc") String sortDir,
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(
-                projectService.listProjects(status, search, page, size, sortBy, sortDir, actor)
-        ));
+                projectService.listProjects(status, search, page, size, sortBy, sortDir, actor)));
     }
 
     @GetMapping("/my")
@@ -53,7 +52,7 @@ public class ProjectController {
     }
 
     @GetMapping("/stats")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('PROJECT_VIEW')")
     public ResponseEntity<ApiResponse<ProjectStatsResponse>> getStats(
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(projectService.getStats(actor)));
@@ -67,28 +66,28 @@ public class ProjectController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('PROJECT_EDIT')")
     public ResponseEntity<ApiResponse<ProjectResponse>> updateProject(
             @PathVariable Long id,
             @Valid @RequestBody UpdateProjectRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
-        return ResponseEntity.ok(ApiResponse.ok("Project updated successfully", projectService.updateProject(id, request, actor)));
+        return ResponseEntity
+                .ok(ApiResponse.ok("Project updated successfully", projectService.updateProject(id, request, actor)));
     }
 
     @PatchMapping("/{id}/manager")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('PROJECT_ASSIGN_PM')")
     public ResponseEntity<ApiResponse<ProjectResponse>> assignManager(
             @PathVariable Long id,
             @Valid @RequestBody AssignManagerRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Project manager assigned successfully",
-                projectService.assignManager(id, request.managerId(), actor)
-        ));
+                projectService.assignManager(id, request.managerId(), actor)));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('PROJECT_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteProject(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -104,7 +103,7 @@ public class ProjectController {
     }
 
     @PostMapping("/{id}/members")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('PROJECT_MEMBER_MANAGE')")
     public ResponseEntity<ApiResponse<ProjectMemberResponse>> addMember(
             @PathVariable Long id,
             @Valid @RequestBody AddProjectMemberRequest request,
@@ -114,7 +113,7 @@ public class ProjectController {
     }
 
     @DeleteMapping("/{id}/members/{userId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('PROJECT_MEMBER_MANAGE')")
     public ResponseEntity<ApiResponse<Void>> removeMember(
             @PathVariable Long id,
             @PathVariable Long userId,
@@ -124,7 +123,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/audit")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('PROJECT_EDIT')")
     public ResponseEntity<ApiResponse<List<ProjectAuditResponse>>> getAuditLogs(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {

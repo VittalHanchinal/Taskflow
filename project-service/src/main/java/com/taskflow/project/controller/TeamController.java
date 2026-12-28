@@ -38,7 +38,7 @@ public class TeamController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('TEAM_CREATE')")
     public ResponseEntity<ApiResponse<TeamResponse>> createTeam(
             @Valid @RequestBody CreateTeamRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -47,23 +47,24 @@ public class TeamController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('TEAM_EDIT')")
     public ResponseEntity<ApiResponse<TeamResponse>> updateTeam(
             @PathVariable Long id,
             @Valid @RequestBody UpdateTeamRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
-        return ResponseEntity.ok(ApiResponse.ok("Team updated successfully", teamService.updateTeam(id, request, actor)));
+        return ResponseEntity
+                .ok(ApiResponse.ok("Team updated successfully", teamService.updateTeam(id, request, actor)));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('TEAM_DELETE')")
     public ResponseEntity<ApiResponse<Void>> deleteTeam(@PathVariable Long id) {
         teamService.deleteTeam(id);
         return ResponseEntity.ok(ApiResponse.ok("Team deleted successfully", null));
     }
 
     @PostMapping("/{id}/members")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('TEAM_EDIT')")
     public ResponseEntity<ApiResponse<TeamMemberResponse>> addMember(
             @PathVariable Long id,
             @Valid @RequestBody AddTeamMemberRequest request,
@@ -73,7 +74,7 @@ public class TeamController {
     }
 
     @DeleteMapping("/{id}/members/{userId}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("@perm.has('TEAM_EDIT')")
     public ResponseEntity<ApiResponse<Void>> removeMember(
             @PathVariable Long id,
             @PathVariable Long userId) {
@@ -82,14 +83,13 @@ public class TeamController {
     }
 
     @PostMapping("/{id}/assign-project/{projectId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'PROJECT_MANAGER')")
+    @PreAuthorize("@perm.has('TEAM_ASSIGN_PROJECT')")
     public ResponseEntity<ApiResponse<Map<String, Integer>>> assignTeamToProject(
             @PathVariable Long id,
             @PathVariable Long projectId,
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Team members added to project",
-                teamService.assignTeamToProject(id, projectId, actor)
-        ));
+                teamService.assignTeamToProject(id, projectId, actor)));
     }
 }

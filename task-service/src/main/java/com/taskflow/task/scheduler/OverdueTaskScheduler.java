@@ -72,7 +72,7 @@ public class OverdueTaskScheduler {
                 taskRepository.save(task);
             }
 
-            if (!notificationRepository.existsByTaskIdAndDueDate(task.getId(), task.getDueDate())) {
+            if (task.getAssigneeId() != null && !notificationRepository.existsByTaskIdAndDueDate(task.getId(), task.getDueDate())) {
                 OverdueNotification notification = new OverdueNotification();
                 notification.setTask(task);
                 notification.setAssigneeId(task.getAssigneeId());

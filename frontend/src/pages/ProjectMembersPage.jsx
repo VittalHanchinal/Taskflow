@@ -12,7 +12,7 @@ import { formatDate } from '../utils/format';
 
 export function ProjectMembersPage() {
   const { projectId } = useParams({ strict: false });
-  const { user } = useAuth();
+  const { hasPermission } = useAuth();
   const queryClient = useQueryClient();
 
   const [selectedUserId, setSelectedUserId] = useState('');
@@ -23,9 +23,7 @@ export function ProjectMembersPage() {
 
   const projectQuery = useQuery({ queryKey: ['projects', projectId], queryFn: () => projectsApi.get(projectId) });
   const membersQuery = useQuery({ queryKey: ['projects', projectId, 'members'], queryFn: () => projectsApi.members(projectId) });
-  const canManage =
-    user?.role === 'ADMIN' ||
-    (user?.role === 'PROJECT_MANAGER' && projectQuery.data?.managerId === user?.id);
+  const canManage = hasPermission('PROJECT_MEMBER_MANAGE');
 
   const usersQuery = useQuery({
     queryKey: ['users', 'active-picklist'],

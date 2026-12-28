@@ -19,6 +19,7 @@ public final class TaskSpecifications {
             Collection<Long> allowedProjectIds,
             Long projectId,
             Long assigneeId,
+            Long visibleToUserId,
             TaskStatus status,
             TaskPriority priority,
             LocalDate dueFrom,
@@ -38,7 +39,14 @@ public final class TaskSpecifications {
             if (projectId != null) {
                 predicates.add(cb.equal(root.get("projectId"), projectId));
             }
-            if (assigneeId != null) {
+            if (visibleToUserId != null) {
+                // Employees see their own tasks, tasks they review, OR unassigned pool tasks in accessible projects
+                predicates.add(cb.or(
+                        cb.equal(root.get("assigneeId"), visibleToUserId),
+                        cb.equal(root.get("reviewerId"), visibleToUserId),
+                        cb.isNull(root.get("assigneeId"))
+                ));
+            } else if (assigneeId != null) {
                 predicates.add(cb.equal(root.get("assigneeId"), assigneeId));
             }
             if (status != null) {

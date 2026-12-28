@@ -12,7 +12,7 @@ import { formatDate } from '../utils/format';
 
 export function ProjectDetailsPage() {
   const { projectId } = useParams({ strict: false });
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -23,7 +23,9 @@ export function ProjectDetailsPage() {
   const [editForm, setEditForm] = useState(null);
   const [selectedManagerId, setSelectedManagerId] = useState('');
 
-  const isAdmin = user?.role === 'ADMIN';
+  const isAdmin = hasPermission('PROJECT_ASSIGN_PM');
+  const canDelete = hasPermission('PROJECT_DELETE');
+  const canCreateTask = hasPermission('TASK_CREATE');
 
   const projectQuery = useQuery({
     queryKey: ['projects', projectId],
@@ -81,7 +83,7 @@ export function ProjectDetailsPage() {
 
   const project = projectQuery.data;
   const progress = progressQuery.data;
-  const canManage = user?.role === 'ADMIN' || (user?.role === 'PROJECT_MANAGER' && project.managerId === user?.id);
+  const canManage = hasPermission('PROJECT_EDIT');
 
   const startEdit = () => {
     setEditForm({
@@ -115,14 +117,14 @@ export function ProjectDetailsPage() {
             <KanbanSquare size={15} /> Task Board
           </Link>
           {canManage && (
-            <>
-              <button className="btn btn-secondary" onClick={startEdit}><Edit2 size={15} /> Edit</button>
-              <Link to="/tasks/new" search={{ projectId }} className="btn btn-primary">
-                <Plus size={15} /> Add Task
-              </Link>
-            </>
+            <button className="btn btn-secondary" onClick={startEdit}><Edit2 size={15} /> Edit</button>
           )}
-          {isAdmin && (
+          {canCreateTask && (
+            <Link to="/tasks/new" search={{ projectId }} className="btn btn-primary">
+              <Plus size={15} /> Add Task
+            </Link>
+          )}
+          {canDelete && (
             <button className="btn btn-danger" onClick={() => setConfirmDelete(true)}>
               <Trash2 size={15} /> Delete
             </button>

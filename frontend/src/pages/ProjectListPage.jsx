@@ -1,16 +1,26 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Edit2, Plus, Trash2 } from 'lucide-react';
 import { projectsApi } from '../api/services';
+import { extractErrorMessage } from '../api/axiosInstance';
 import { useAuth } from '../auth/AuthContext';
 import { ProjectStatusBadge } from '../components/Badges';
-import { EmptyState, ErrorAlert, LoadingState, Pagination, ProgressBar } from '../components/UI';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { EmptyState, ErrorAlert, LoadingState, Pagination, ProgressBar, SuccessAlert } from '../components/UI';
 import { formatDate } from '../utils/format';
 
 export function ProjectListPage() {
-  const { user } = useAuth();
-  const canCreate = user?.role === 'ADMIN' || user?.role === 'PROJECT_MANAGER';
+  const { hasPermission } = useAuth();
+  const queryClient = useQueryClient();
+  const canCreate = hasPermission('PROJECT_CREATE');
+  const canEdit = hasPermission('PROJECT_EDIT');
+  const canDelete = hasPermission('PROJECT_DELETE');
+  const showActions = canEdit || canDelete;
+
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
 
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
@@ -30,10 +40,27 @@ export function ProjectListPage() {
       }),
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (id) => projectsApi.remove(id),
+    onSuccess: () => {
+      setConfirmDelete(null);
+      setActionError('');
+      setActionSuccess('Project deleted successfully.');
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (err) => {
+      setConfirmDelete(null);
+      setActionSuccess('');
+      setActionError(extractErrorMessage(err));
+    },
+  });
+
   const data = query.data;
 
   return (
     <div>
+      <ErrorAlert message={actionError} />
+      <SuccessAlert message={actionSuccess} />
       <div className="page-header">
         <div>
           <h1 className="page-title">Projects</h1>
@@ -95,6 +122,7 @@ export function ProjectListPage() {
                     <th>Tasks</th>
                     <th>Status</th>
                     <th style={{ width: 160 }}>Progress</th>
+                    {showActions && <th style={{ textAlign: 'right' }}>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -114,6 +142,31 @@ export function ProjectListPage() {
                       <td>{proj.completedTasks}/{proj.totalTasks}</td>
                       <td><ProjectStatusBadge status={proj.status} /></td>
                       <td><ProgressBar value={proj.completionPercentage} /></td>
+                      {showActions && (
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'inline-flex', gap: 6 }}>
+                            {canEdit && (
+                              <Link
+                                to="/projects/$projectId"
+                                params={{ projectId: String(proj.id) }}
+                                className="btn btn-secondary btn-sm"
+                                title="View / Edit Project"
+                              >
+                                <Edit2 size={14} /> Edit
+                              </Link>
+                            )}
+                            {canDelete && (
+                              <button
+                                className="btn btn-danger btn-sm"
+                                title="Delete Project"
+                                onClick={() => setConfirmDelete(proj)}
+                              >
+                                <Trash2 size={14} /> Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -129,6 +182,17 @@ export function ProjectListPage() {
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title="Delete project?"
+        message={`This will permanently delete "${confirmDelete?.name}" (${confirmDelete?.projectCode}).`}
+        confirmLabel="Delete Project"
+        danger
+        loading={deleteMutation.isPending}
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => deleteMutation.mutate(confirmDelete.id)}
+      />
     </div>
   );
 }
