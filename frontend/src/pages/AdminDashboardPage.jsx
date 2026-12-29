@@ -158,6 +158,8 @@ export function AdminDashboardPage() {
           pillColor="#059669"
           icon={CheckCircle2}
           iconBg="linear-gradient(135deg, #10b981, #059669)"
+          to="/tasks/board"
+          search={{ status: 'COMPLETED' }}
         />
         <StatCard
           label="In Progress"
@@ -168,6 +170,8 @@ export function AdminDashboardPage() {
           pillColor="#ea580c"
           icon={Clock}
           iconBg="linear-gradient(135deg, #f97316, #ea580c)"
+          to="/tasks/board"
+          search={{ status: 'IN_PROGRESS' }}
         />
         <StatCard
           label="Pending Review"
@@ -178,6 +182,8 @@ export function AdminDashboardPage() {
           pillColor="#dc2626"
           icon={AlertCircle}
           iconBg="linear-gradient(135deg, #ef4444, #dc2626)"
+          to="/tasks/board"
+          search={{ status: 'IN_REVIEW' }}
         />
         <StatCard
           label="Team Efficiency"
@@ -188,10 +194,11 @@ export function AdminDashboardPage() {
           pillColor="#d97706"
           icon={TrendingUp}
           iconBg="linear-gradient(135deg, #fbbf24, #d97706)"
+          to="/workload"
         />
       </div>
 
-      <div className="two-col" style={{ marginBottom: 22 }}>
+      <div className="two-col" style={{ marginBottom: 14 }}>
         <div className="card">
           <div className="card-header">
             <div>
@@ -214,9 +221,9 @@ export function AdminDashboardPage() {
             <Link to="/tasks/board" className="btn btn-ghost btn-sm">Kanban</Link>
           </div>
           <div className="card-body">
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 18 }}>
-              <span style={{ fontSize: 34, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{completionRate}%</span>
-              <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 13 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+              <span style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{completionRate}%</span>
+              <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 12 }}>
                 {t?.completedTasks ?? 0} / {totalTasks} completed
               </span>
             </div>

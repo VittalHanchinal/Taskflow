@@ -7,6 +7,19 @@ import { extractErrorMessage } from '../api/axiosInstance';
 import { useAuth } from '../auth/AuthContext';
 import { ErrorAlert, LoadingState, SuccessAlert } from '../components/UI';
 
+// Keeps sidebar menus and their required page/API permissions in sync automatically
+const MENU_TO_ACTION = {
+  MENU_USERS: 'USER_MANAGE',
+  MENU_ACCESS_CONTROL: 'ACCESS_MANAGE',
+  MENU_PROJECTS: 'PROJECT_VIEW',
+  MENU_KANBAN: 'TASK_VIEW',
+  MENU_TEAMS: 'TEAM_VIEW',
+};
+
+const ACTION_TO_MENU = Object.fromEntries(
+  Object.entries(MENU_TO_ACTION).map(([menu, action]) => [action, menu])
+);
+
 export function AccessControlPage() {
   const queryClient = useQueryClient();
   const { refreshAccess } = useAuth();
@@ -127,16 +140,37 @@ export function AccessControlPage() {
   });
 
   const saveOverrideMutation = useMutation({
-    mutationFn: ({ userId, permissionId, effect, reason }) =>
-      accessApi.saveOverride({
+    mutationFn: async ({ userId, permissionId, effect, reason }) => {
+      const perm = permissions.find((p) => p.id === Number(permissionId));
+      await accessApi.saveOverride({
         userId: Number(userId),
         permissionId: Number(permissionId),
         effect,
         reason: reason?.trim() || null,
-      }),
-    onSuccess: async (_, vars) => {
+      });
+
+      // Auto-pair: allowing a MENU also allows its required ACTION;
+      // denying a required ACTION also hides its MENU (prevents dead "Go to Dashboard" links)
+      const pairedCode =
+        effect === 'ALLOW' && perm ? MENU_TO_ACTION[perm.code] :
+        effect === 'DENY' && perm ? ACTION_TO_MENU[perm.code] : null;
+      if (pairedCode) {
+        const pairedPerm = permissions.find((p) => p.code === pairedCode);
+        if (pairedPerm) {
+          await accessApi.saveOverride({
+            userId: Number(userId),
+            permissionId: Number(pairedPerm.id),
+            effect,
+            reason: reason?.trim() || `Auto-paired with ${perm.code}`,
+          });
+        }
+      }
+      return { pairedCode };
+    },
+    onSuccess: async (res, vars) => {
       setError('');
-      setSuccess(`Updated user access (${vars.effect})! Changes apply immediately.`);
+      const extra = res?.pairedCode ? ` (auto-synced ${res.pairedCode})` : '';
+      setSuccess(`Updated user access (${vars.effect})${extra}! Changes apply immediately.`);
       await invalidateUserAccess(vars.userId);
     },
     onError: (err) => {
@@ -188,10 +222,27 @@ export function AccessControlPage() {
   });
 
   const toggleCheck = (permId) => {
+    const perm = permissions.find((p) => p.id === permId);
     setCheckedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(permId)) next.delete(permId);
-      else next.add(permId);
+      const turningOn = !next.has(permId);
+      if (turningOn) {
+        next.add(permId);
+        // Auto-check required ACTION when enabling a MENU
+        const requiredAction = perm ? MENU_TO_ACTION[perm.code] : null;
+        if (requiredAction) {
+          const actionPerm = permissions.find((p) => p.code === requiredAction);
+          if (actionPerm) next.add(actionPerm.id);
+        }
+      } else {
+        next.delete(permId);
+        // Auto-uncheck MENU when disabling its required ACTION
+        const dependentMenu = perm ? ACTION_TO_MENU[perm.code] : null;
+        if (dependentMenu) {
+          const menuPerm = permissions.find((p) => p.code === dependentMenu);
+          if (menuPerm) next.delete(menuPerm.id);
+        }
+      }
       return next;
     });
   };
@@ -205,13 +256,13 @@ export function AccessControlPage() {
 
   return (
     <div>
-      <div className="page-header" style={{ marginBottom: 20 }}>
+      <div className="page-header">
         <div>
-          <h1 style={{ display: 'flex', alignItems: 'center', gap: 10, margin: 0 }}>
-            <ShieldCheck size={24} style={{ color: 'var(--color-primary)' }} />
+          <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={20} style={{ color: 'var(--color-primary)' }} />
             Access Control
           </h1>
-          <p style={{ margin: '4px 0 0', color: 'var(--color-text-muted)', fontSize: 13.5 }}>
+          <p className="page-subtitle">
             Manage role permissions, inspect or override access for individual users, feature switches, and custom roles.
           </p>
         </div>
@@ -320,7 +371,7 @@ export function AccessControlPage() {
             {rolePermsQuery.isLoading ? (
               <LoadingState label="Loading role checkboxes..." />
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 18 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))', gap: 12 }}>
                 {groupedPermissions.map(([moduleName, items]) => {
                   const activeCount = items.filter((p) => checkedIds.has(p.id)).length;
                   return (
@@ -499,7 +550,7 @@ export function AccessControlPage() {
                         </div>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 16 }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12 }}>
                         {groupedPermissions.map(([moduleName, items]) => (
                           <div
                             key={moduleName}
@@ -832,7 +883,7 @@ export function AccessControlPage() {
                 <button
                   type="submit"
                   className="btn btn-primary"
-                  style={{ height: 40, justifySelf: 'start', paddingLeft: 18, paddingRight: 18 }}
+                  style={{ height: 34, justifySelf: 'start', paddingLeft: 16, paddingRight: 16 }}
                   disabled={createRoleMutation.isPending}
                 >
                   <Plus size={16} />

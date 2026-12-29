@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import { Link, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { tasksApi } from '../api/services';
 import { extractErrorMessage } from '../api/axiosInstance';
@@ -9,12 +9,19 @@ import { formatDate } from '../utils/format';
 
 export function MyTasksPage() {
   const queryClient = useQueryClient();
+  const urlSearch = useSearch({ strict: false });
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(urlSearch?.status || '');
   const [priority, setPriority] = useState('');
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(urlSearch?.overdueOnly === true || urlSearch?.overdueOnly === 'true');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (urlSearch?.status !== undefined) setStatus(urlSearch.status || '');
+    if (urlSearch?.overdueOnly !== undefined) setOverdueOnly(urlSearch.overdueOnly === true || urlSearch.overdueOnly === 'true');
+    setPage(0);
+  }, [urlSearch?.status, urlSearch?.overdueOnly]);
 
   const query = useQuery({
     queryKey: ['tasks', 'my', page, search, status, priority, overdueOnly],

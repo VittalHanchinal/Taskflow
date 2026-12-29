@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { AlertCircle, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 
 export function LoadingState({ label = 'Loading...' }) {
@@ -51,13 +52,15 @@ export function StatCard({
   icon: Icon,
   iconBg = 'linear-gradient(135deg, #dc2626, #ea580c)',
   iconColor = '#ffffff',
+  to,
+  search,
 }) {
-  return (
-    <div className="stat-card">
+  const card = (
+    <div className="stat-card" style={to ? { cursor: 'pointer' } : undefined}>
       <div className="stat-card-top">
         {Icon && (
           <div className="stat-icon" style={{ background: iconBg, color: iconColor }}>
-            <Icon size={20} />
+            <Icon size={17} />
           </div>
         )}
         {pill !== undefined && pill !== null && (
@@ -73,6 +76,15 @@ export function StatCard({
       </div>
     </div>
   );
+
+  if (to) {
+    return (
+      <Link to={to} search={search} style={{ textDecoration: 'none', color: 'inherit', display: 'block', height: '100%' }}>
+        {card}
+      </Link>
+    );
+  }
+  return card;
 }
 
 export function ProgressBar({ value = 0 }) {

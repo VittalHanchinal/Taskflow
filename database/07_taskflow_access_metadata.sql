@@ -116,7 +116,7 @@ INSERT INTO permissions (code, module, type, label, route_path, icon, sort_order
     -- Sidebar Menus (route_path + Lucide icon name from AppLayout.jsx)
     ('MENU_DASHBOARD',        'MENUS',    'MENU',   'Dashboard',                  '/employee/dashboard',  'LayoutDashboard', 101),
     ('MENU_PROJECTS',         'MENUS',    'MENU',   'Projects',                   '/projects',            'FolderKanban',    102),
-    ('MENU_KANBAN',           'MENUS',    'MENU',   'Kanban Board',               '/tasks/board',         'KanbanSquare',    103),
+    ('MENU_KANBAN',           'MENUS',    'MENU',   'Tasks',                      '/tasks/board',         'KanbanSquare',    103),
     ('MENU_MY_TASKS',         'MENUS',    'MENU',   'My Tasks',                   '/my-tasks',            'CheckSquare',     104),
     ('MENU_TEAMS',            'MENUS',    'MENU',   'Teams',                      '/teams',               'Users',           105),
     ('MENU_USERS',            'MENUS',    'MENU',   'Users',                      '/admin/users',         'UserCog',         106),

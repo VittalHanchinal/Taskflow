@@ -81,6 +81,14 @@ public class AccessMetadataService {
             effective.remove("MENU_ACCESS_CONTROL");
         }
 
+        // Prevent dead sidebar links: hide a menu if the user lacks its required page permission
+        if (!effective.containsKey("USER_MANAGE")) {
+            effective.remove("MENU_USERS");
+        }
+        if (!effective.containsKey("ACCESS_MANAGE")) {
+            effective.remove("MENU_ACCESS_CONTROL");
+        }
+
         List<String> permissionCodes = effective.values().stream()
                 .filter(p -> !"MENU".equalsIgnoreCase(p.getType()))
                 .map(Permission::getCode)

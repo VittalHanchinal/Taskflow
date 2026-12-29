@@ -40,10 +40,11 @@ export function TaskDetailsPage() {
   const task = taskQuery.data;
 
   const canApprove = hasPermission('TASK_APPROVE');
+  const canReject = hasPermission('TASK_REJECT');
   const canEdit = hasPermission('TASK_EDIT');
   const canDelete = hasPermission('TASK_DELETE');
   const isAdmin = user?.role === 'ADMIN';
-  const isManagerOrAdmin = canEdit || canApprove || isAdmin;
+  const isManagerOrAdmin = canEdit || canApprove || canReject || isAdmin;
   const membersQuery = useQuery({
     queryKey: ['projects', String(task?.projectId), 'members'],
     queryFn: () => projectsApi.members(task.projectId),
@@ -117,10 +118,12 @@ export function TaskDetailsPage() {
 
   const isAssignee = task.assigneeId != null && task.assigneeId === user?.id;
   const isReviewer = task.reviewerId != null && task.reviewerId === user?.id;
-  const canReviewThis = !isAssignee && (isReviewer || isAdmin);
+  const canApproveThis = !isAssignee && (isReviewer || canApprove || isAdmin);
+  const canRejectThis = !isAssignee && (isReviewer || canReject || isAdmin);
+  const canReviewThis = canApproveThis || canRejectThis;
   const canPickThis = task.assigneeId == null && task.status === 'TODO' && !isReviewer;
   const canMoveOwn = isAssignee && hasPermission('TASK_UPDATE_STATUS');
-  const canProgress = task.assigneeId != null && (canMoveOwn || isAdmin);
+  const canProgress = task.assigneeId != null && canMoveOwn;
 
   const startEdit = () => {
     setEditForm({
@@ -178,19 +181,23 @@ export function TaskDetailsPage() {
               Pull Back to In Progress
             </button>
           )}
-          {canReviewThis && task.status === 'COMPLETED' && (
+          {canApproveThis && task.status === 'COMPLETED' && (
             <button className="btn btn-secondary" onClick={() => statusMutation.mutate({ target: 'IN_PROGRESS' })} disabled={statusMutation.isPending}>
               Reopen Task
             </button>
           )}
           {task.status === 'IN_REVIEW' && canReviewThis && (
             <>
-              <button className="btn btn-success" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending}>
-                <CheckCircle2 size={15} /> Approve
-              </button>
-              <button className="btn btn-danger" onClick={() => { setRejectError(''); setRejectOpen(true); }}>
-                <XCircle size={15} /> Reject
-              </button>
+              {canApproveThis && (
+                <button className="btn btn-success" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending}>
+                  <CheckCircle2 size={15} /> Approve
+                </button>
+              )}
+              {canRejectThis && (
+                <button className="btn btn-danger" onClick={() => { setRejectError(''); setRejectOpen(true); }}>
+                  <XCircle size={15} /> Reject
+                </button>
+              )}
             </>
           )}
           {canEdit && (

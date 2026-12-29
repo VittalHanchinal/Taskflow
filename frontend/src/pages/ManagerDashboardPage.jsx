@@ -117,6 +117,8 @@ export function ManagerDashboardPage() {
           pillColor="#059669"
           icon={CheckCircle2}
           iconBg="linear-gradient(135deg, #10b981, #059669)"
+          to="/tasks/board"
+          search={{ status: 'COMPLETED' }}
         />
         <StatCard
           label="In Progress"
@@ -127,6 +129,8 @@ export function ManagerDashboardPage() {
           pillColor="#ea580c"
           icon={Clock}
           iconBg="linear-gradient(135deg, #f97316, #ea580c)"
+          to="/tasks/board"
+          search={{ status: 'IN_PROGRESS' }}
         />
         <StatCard
           label="Pending Review"
@@ -137,6 +141,8 @@ export function ManagerDashboardPage() {
           pillColor="#dc2626"
           icon={AlertCircle}
           iconBg="linear-gradient(135deg, #ef4444, #dc2626)"
+          to="/tasks/board"
+          search={{ status: 'IN_REVIEW' }}
         />
         <StatCard
           label="Overdue Tasks"
@@ -147,10 +153,12 @@ export function ManagerDashboardPage() {
           pillColor="#d97706"
           icon={TrendingUp}
           iconBg="linear-gradient(135deg, #fbbf24, #d97706)"
+          to="/tasks/board"
+          search={{ overdueOnly: true }}
         />
       </div>
 
-      <div className="two-col" style={{ marginBottom: 22 }}>
+      <div className="two-col" style={{ marginBottom: 14 }}>
         <div className="card">
           <div className="card-header">
             <div>
@@ -159,9 +167,9 @@ export function ManagerDashboardPage() {
             </div>
             <Link to="/workload" className="btn btn-secondary btn-sm">Team Workload</Link>
           </div>
-          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {(myProjects.data || []).slice(0, 4).map((proj) => (
-              <div key={proj.id} style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: 12 }}>
+              <div key={proj.id} style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                   <Link to="/projects/$projectId" params={{ projectId: String(proj.id) }} style={{ fontWeight: 600 }}>
                     {proj.name}
@@ -191,9 +199,9 @@ export function ManagerDashboardPage() {
             <Link to="/tasks/board" className="btn btn-ghost btn-sm">Kanban</Link>
           </div>
           <div className="card-body">
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 18 }}>
-              <span style={{ fontSize: 34, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{completionRate}%</span>
-              <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 13 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
+              <span style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{completionRate}%</span>
+              <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 12 }}>
                 {t?.completedTasks ?? 0} / {totalTasks} completed
               </span>
             </div>

@@ -1,9 +1,7 @@
 package com.taskflow.task.repository;
 
 import com.taskflow.task.entity.Task;
-import com.taskflow.task.entity.TaskPriority;
 import com.taskflow.task.entity.TaskStatus;
-import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;

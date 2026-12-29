@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Link, useParams } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KanbanSquare, List, Plus, X } from 'lucide-react';
+import { Calendar, Eye, KanbanSquare, List, Plus, Search, User, X } from 'lucide-react';
 import { projectsApi, tasksApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
@@ -18,33 +18,45 @@ const COLUMNS = [
 
 export function TaskBoardPage() {
   const { projectId: routeProjectId } = useParams({ strict: false });
+  const urlSearch = useSearch({ strict: false });
   const { user, hasPermission, hasFeature } = useAuth();
   const queryClient = useQueryClient();
 
   const canCreate = hasPermission('TASK_CREATE');
   const canUpdateStatus = hasPermission('TASK_UPDATE_STATUS');
+  const canApprovePerm = hasPermission('TASK_APPROVE');
+  const canRejectPerm = hasPermission('TASK_REJECT');
   const isAdmin = user?.role === 'ADMIN';
   const dragEnabled = hasFeature('KANBAN_DRAG_DROP');
 
   const isAssigneeOf = (t) => t.assigneeId != null && t.assigneeId === user?.id;
   const isReviewerOf = (t) => t.reviewerId != null && t.reviewerId === user?.id;
-  const canReviewTask = (t) => !isAssigneeOf(t) && (isReviewerOf(t) || isAdmin);
+  const canApproveTask = (t) => !isAssigneeOf(t) && (isReviewerOf(t) || canApprovePerm || isAdmin);
+  const canRejectTask = (t) => !isAssigneeOf(t) && (isReviewerOf(t) || canRejectPerm || isAdmin);
+  const canReviewTask = (t) => canApproveTask(t) || canRejectTask(t);
   const canPickTask = (t) => t.assigneeId == null && t.status === 'TODO' && !isReviewerOf(t);
 
   const canMoveCard = (t) => {
     if (t.assigneeId == null) return false;
-    if (t.status === 'COMPLETED') return canReviewTask(t);
+    if (t.status === 'COMPLETED') return canApproveTask(t);
     if (t.status === 'IN_REVIEW') return isAssigneeOf(t) || canReviewTask(t);
-    return (isAssigneeOf(t) && canUpdateStatus) || isAdmin;
+    return isAssigneeOf(t) && canUpdateStatus;
   };
 
-  const [view, setView] = useState('kanban');
+  const [view, setView] = useState(urlSearch?.view === 'kanban' ? 'kanban' : 'table');
   const [projectId, setProjectId] = useState(routeProjectId || '');
   const [priority, setPriority] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(urlSearch?.status || '');
   const [search, setSearch] = useState('');
-  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(Boolean(urlSearch?.overdueOnly));
   const [page, setPage] = useState(0);
+
+  useEffect(() => {
+    if (urlSearch?.status !== undefined) setStatus(urlSearch.status || '');
+    if (urlSearch?.overdueOnly !== undefined) setOverdueOnly(urlSearch.overdueOnly === true || urlSearch.overdueOnly === 'true');
+    if (urlSearch?.view === 'kanban' || urlSearch?.view === 'table') setView(urlSearch.view);
+    setPage(0);
+  }, [urlSearch?.status, urlSearch?.overdueOnly, urlSearch?.view]);
   const [actionError, setActionError] = useState('');
   const [draggedTask, setDraggedTask] = useState(null);
   const [dragOverCol, setDragOverCol] = useState(null);
@@ -126,8 +138,8 @@ export function TaskBoardPage() {
         setActionError('You cannot approve your own task. Waiting for Reviewer: ' + task.reviewerName);
         return;
       }
-      if (!canReviewTask(task)) {
-        setActionError('Only the assigned Reviewer (' + task.reviewerName + ') or Admin can approve this task.');
+      if (!canApproveTask(task)) {
+        setActionError('Only the assigned Reviewer (' + task.reviewerName + '), a TASK_APPROVE holder, or Admin can approve this task.');
         return;
       }
       approveMutation.mutate(task.id);
@@ -141,7 +153,7 @@ export function TaskBoardPage() {
 
     if (from === 'IN_REVIEW' && targetStatus === 'IN_PROGRESS') {
       // Reviewer sending back requires a reason!
-      if (canReviewTask(task)) {
+      if (canRejectTask(task)) {
         setRejectError('');
         setRejectReason('');
         setRejectModalTask(task);
@@ -161,15 +173,15 @@ export function TaskBoardPage() {
         setActionError('Completed tasks can only be reopened back to IN_PROGRESS.');
         return;
       }
-      if (!canReviewTask(task)) {
-        setActionError('Only the assigned Reviewer (' + task.reviewerName + ') or Admin can reopen this task.');
+      if (!canApproveTask(task)) {
+        setActionError('Only the assigned Reviewer (' + task.reviewerName + '), a TASK_APPROVE holder, or Admin can reopen this task.');
         return;
       }
       statusMutation.mutate({ id: task.id, target: 'IN_PROGRESS' });
       return;
     }
 
-    if (!isAssigneeOf(task) && !isAdmin) {
+    if (!isAssigneeOf(task)) {
       setActionError('Only the person who picked/owns this task can move it.');
       return;
     }
@@ -183,31 +195,35 @@ export function TaskBoardPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Kanban Board</h1>
+          <h1 className="page-title">Tasks</h1>
           <p className="page-subtitle">
-            Pick unassigned tasks • Assignee submits to Review • Only the assigned Reviewer approves or sends back.
+            View all tasks by project in Table view, or switch to Kanban Board to drag and update statuses.
           </p>
         </div>
         <div className="header-actions">
-          <div style={{ display: 'flex', border: '1px solid var(--color-border-strong)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
+          <div className="segmented" role="tablist" aria-label="Task view mode">
             <button
-              className={`btn btn-sm ${view === 'kanban' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{ borderRadius: 0, border: 'none' }}
-              onClick={() => setView('kanban')}
-            >
-              <KanbanSquare size={14} /> Kanban
-            </button>
-            <button
-              className={`btn btn-sm ${view === 'table' ? 'btn-primary' : 'btn-secondary'}`}
-              style={{ borderRadius: 0, border: 'none' }}
+              type="button"
+              role="tab"
+              aria-selected={view === 'table'}
+              className={`segmented-btn ${view === 'table' ? 'active' : ''}`}
               onClick={() => setView('table')}
             >
               <List size={14} /> Table
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={view === 'kanban'}
+              className={`segmented-btn ${view === 'kanban' ? 'active' : ''}`}
+              onClick={() => setView('kanban')}
+            >
+              <KanbanSquare size={14} /> Kanban
+            </button>
           </div>
           {canCreate && (
             <Link to="/tasks/new" className="btn btn-primary">
-              <Plus size={15} /> Create Task
+              <Plus size={14} /> Create Task
             </Link>
           )}
         </div>
@@ -215,13 +231,17 @@ export function TaskBoardPage() {
 
       <ErrorAlert message={actionError || tasksQuery.error?.message} />
 
-      <div className="toolbar">
-        <input
-          className="input"
-          placeholder="Search task key or title..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-        />
+      <div className="kanban-toolbar">
+        <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: 290 }}>
+          <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)', pointerEvents: 'none' }} />
+          <input
+            className="input"
+            style={{ paddingLeft: 30, maxWidth: 'none' }}
+            placeholder="Search key or title..."
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0); }}
+          />
+        </div>
         <select
           className="select"
           value={projectId}
@@ -255,10 +275,11 @@ export function TaskBoardPage() {
             ))}
           </select>
         )}
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, cursor: 'pointer' }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 500, color: 'var(--color-text-secondary)', cursor: 'pointer', marginLeft: 'auto', whiteSpace: 'nowrap' }}>
           <input
             type="checkbox"
             checked={overdueOnly}
+            style={{ accentColor: 'var(--color-primary)' }}
             onChange={(e) => { setOverdueOnly(e.target.checked); setPage(0); }}
           />
           Overdue Only
@@ -321,26 +342,28 @@ export function TaskBoardPage() {
                         {t.title}
                       </Link>
 
-                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{t.projectName}</div>
+                      <div className="kanban-project" title={t.projectName}>{t.projectName}</div>
 
-                      <div style={{ fontSize: 11.5, display: 'flex', flexDirection: 'column', gap: 2, padding: '6px 8px', background: '#f8fafc', borderRadius: 8, border: '1px solid var(--color-border)' }}>
-                        <div>
-                          <span style={{ color: 'var(--color-text-muted)' }}>Assignee: </span>
-                          <strong style={{ color: t.assigneeId == null ? '#c2410c' : 'var(--color-text)' }}>
+                      <div className="kanban-people">
+                        <div className="kanban-person-row">
+                          <span className="kanban-person-label"><User size={11} /> Assignee</span>
+                          <span className={`kanban-person-name ${t.assigneeId == null ? 'unassigned' : ''}`} title={t.assigneeName}>
                             {t.assigneeName}
-                          </strong>
+                          </span>
                         </div>
-                        <div>
-                          <span style={{ color: 'var(--color-text-muted)' }}>Reviewer: </span>
-                          <strong>{t.reviewerName}</strong>
+                        <div className="kanban-person-row">
+                          <span className="kanban-person-label"><Eye size={11} /> Reviewer</span>
+                          <span className="kanban-person-name" title={t.reviewerName}>{t.reviewerName}</span>
                         </div>
                       </div>
 
                       <div className="kanban-meta">
-                        <span style={{ fontSize: 11.5 }}>{isMine ? 'Your Task' : t.assigneeId == null ? 'Open Pool' : 'View Only'}</span>
-                        <span style={{ color: t.overdue ? 'var(--color-danger)' : 'inherit', fontWeight: t.overdue ? 600 : 400 }}>
+                        <span className={`kanban-date ${t.overdue ? 'overdue' : ''}`}>
+                          <Calendar size={11} />
                           {formatDate(t.dueDate)}
                         </span>
+                        {isMine && <span className="badge badge-primary" style={{ fontSize: 10, padding: '1px 7px' }}>Mine</span>}
+                        {!isMine && t.assigneeId == null && <span className="badge badge-warning" style={{ fontSize: 10, padding: '1px 7px' }}>Open</span>}
                       </div>
 
                       {pickable && (
@@ -353,7 +376,7 @@ export function TaskBoardPage() {
                         </button>
                       )}
 
-                      {t.status === 'TODO' && t.assigneeId != null && (isMine && canUpdateStatus || isAdmin) && (
+                      {t.status === 'TODO' && t.assigneeId != null && (isMine && canUpdateStatus) && (
                         <button
                           className="btn btn-secondary btn-sm btn-block"
                           disabled={statusMutation.isPending}
@@ -363,7 +386,7 @@ export function TaskBoardPage() {
                         </button>
                       )}
 
-                      {t.status === 'IN_PROGRESS' && (isMine && canUpdateStatus || isAdmin) && (
+                      {t.status === 'IN_PROGRESS' && (isMine && canUpdateStatus) && (
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button
                             className="btn btn-secondary btn-sm"
@@ -386,22 +409,26 @@ export function TaskBoardPage() {
 
                       {t.status === 'IN_REVIEW' && (
                         reviewerAction ? (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              className="btn btn-danger btn-sm"
-                              style={{ flex: 1 }}
-                              onClick={() => { setRejectError(''); setRejectReason(''); setRejectModalTask(t); }}
-                            >
-                              Reject
-                            </button>
-                            <button
-                              className="btn btn-success btn-sm"
-                              style={{ flex: 1 }}
-                              disabled={approveMutation.isPending}
-                              onClick={() => approveMutation.mutate(t.id)}
-                            >
-                              Approve
-                            </button>
+                          <div className="kanban-actions">
+                            {canRejectTask(t) && (
+                              <button
+                                className="btn btn-danger btn-sm"
+                                style={{ flex: 1 }}
+                                onClick={() => { setRejectError(''); setRejectReason(''); setRejectModalTask(t); }}
+                              >
+                                Reject
+                              </button>
+                            )}
+                            {canApproveTask(t) && (
+                              <button
+                                className="btn btn-success btn-sm"
+                                style={{ flex: 1 }}
+                                disabled={approveMutation.isPending}
+                                onClick={() => approveMutation.mutate(t.id)}
+                              >
+                                Approve
+                              </button>
+                            )}
                           </div>
                         ) : isMine ? (
                           <button
@@ -412,13 +439,18 @@ export function TaskBoardPage() {
                             Pull Back
                           </button>
                         ) : (
-                          <Link to="/tasks/$taskId" params={{ taskId: String(t.id) }} className="btn btn-secondary btn-sm btn-block">
-                            Waiting: {t.reviewerName}
+                          <Link
+                            to="/tasks/$taskId"
+                            params={{ taskId: String(t.id) }}
+                            title={`Waiting for ${t.reviewerName}`}
+                            className="btn btn-secondary btn-sm btn-block"
+                          >
+                            Awaiting Review
                           </Link>
                         )
                       )}
 
-                      {t.status === 'COMPLETED' && reviewerAction && (
+                      {t.status === 'COMPLETED' && canApproveTask(t) && (
                         <button
                           className="btn btn-secondary btn-sm btn-block"
                           disabled={statusMutation.isPending}
@@ -431,9 +463,7 @@ export function TaskBoardPage() {
                   );
                 })}
                 {!colTasks.length && (
-                  <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', textAlign: 'center', padding: '28px 12px' }}>
-                    Drop a task here
-                  </div>
+                  <div className="kanban-empty">Drop a task here</div>
                 )}
               </div>
             );

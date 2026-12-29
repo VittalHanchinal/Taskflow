@@ -32,7 +32,8 @@ import java.util.stream.Collectors;
 public class TaskService {
 
     private static final Logger log = LoggerFactory.getLogger(TaskService.class);
-    private static final Set<String> ALLOWED_SORTS = Set.of("id", "taskKey", "title", "priority", "status", "startDate", "dueDate", "createdAt", "updatedAt");
+    private static final Set<String> ALLOWED_SORTS = Set.of("id", "taskKey", "title", "priority", "status", "startDate",
+            "dueDate", "createdAt", "updatedAt");
 
     private final TaskRepository taskRepository;
     private final TaskCommentRepository commentRepository;
@@ -41,10 +42,10 @@ public class TaskService {
     private final AuthServiceClient authServiceClient;
 
     public TaskService(TaskRepository taskRepository,
-                       TaskCommentRepository commentRepository,
-                       TaskActivityLogRepository activityRepository,
-                       ProjectServiceClient projectServiceClient,
-                       AuthServiceClient authServiceClient) {
+            TaskCommentRepository commentRepository,
+            TaskActivityLogRepository activityRepository,
+            ProjectServiceClient projectServiceClient,
+            AuthServiceClient authServiceClient) {
         this.taskRepository = taskRepository;
         this.commentRepository = commentRepository;
         this.activityRepository = activityRepository;
@@ -60,10 +61,12 @@ public class TaskService {
         requireManageProject(project, actor, "TASK_CREATE");
 
         if ("CANCELLED".equals(project.status()) || "COMPLETED".equals(project.status())) {
-            throw new ApiException(HttpStatus.CONFLICT, "PROJECT_CLOSED", "Cannot add tasks to a " + project.status() + " project");
+            throw new ApiException(HttpStatus.CONFLICT, "PROJECT_CLOSED",
+                    "Cannot add tasks to a " + project.status() + " project");
         }
 
-        // Optional assignee (null = Unassigned pool so project members can Pick/Claim it)
+        // Optional assignee (null = Unassigned pool so project members can Pick/Claim
+        // it)
         UserSummaryDto assignee = null;
         if (request.assigneeId() != null) {
             if (!project.isMember(request.assigneeId())) {
@@ -72,7 +75,8 @@ public class TaskService {
             }
             assignee = fetchUserOrThrow(request.assigneeId());
             if (!assignee.active()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_ASSIGNEE", "Cannot assign task to a deactivated user");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_ASSIGNEE",
+                        "Cannot assign task to a deactivated user");
             }
         }
 
@@ -80,7 +84,8 @@ public class TaskService {
         Long reviewerId = request.reviewerId() != null ? request.reviewerId() : actor.userId();
         UserSummaryDto reviewer = fetchUserOrThrow(reviewerId);
         if (!reviewer.active()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_REVIEWER", "Selected reviewer account is deactivated");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_REVIEWER",
+                    "Selected reviewer account is deactivated");
         }
         if (assignee != null && assignee.id().equals(reviewer.id())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "SELF_REVIEW_NOT_ALLOWED",
@@ -122,14 +127,16 @@ public class TaskService {
             users.put(assignee.id(), assignee);
         }
         users.put(reviewer.id(), reviewer);
-        users.put(actor.userId(), new UserSummaryDto(actor.userId(), actor.fullName(), actor.email(), actor.role(), null, true));
+        users.put(actor.userId(),
+                new UserSummaryDto(actor.userId(), actor.fullName(), actor.email(), actor.role(), null, true));
         return toResponse(saved, project.projectName(), users);
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<TaskResponse> listTasks(Long projectId, Long assigneeId, TaskStatus status, TaskPriority priority,
-                                                LocalDate dueFrom, LocalDate dueTo, Boolean overdueOnly, String search,
-                                                int page, int size, String sortBy, String sortDir, AuthPrincipal actor) {
+    public PageResponse<TaskResponse> listTasks(Long projectId, Long assigneeId, TaskStatus status,
+            TaskPriority priority,
+            LocalDate dueFrom, LocalDate dueTo, Boolean overdueOnly, String search,
+            int page, int size, String sortBy, String sortDir, AuthPrincipal actor) {
         String safeSort = ALLOWED_SORTS.contains(sortBy) ? sortBy : "updatedAt";
         Sort.Direction dir = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by(dir, safeSort));
@@ -149,27 +156,27 @@ public class TaskService {
         }
 
         if (projectId != null && allowedProjects != null && !allowedProjects.contains(projectId)) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_ACCESS_DENIED", "You do not have access to this project");
+            throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_ACCESS_DENIED",
+                    "You do not have access to this project");
         }
 
         Specification<Task> spec = TaskSpecifications.filterTasks(
-                allowedProjects, projectId, effectiveAssignee, visibleToUserId, status, priority, dueFrom, dueTo, overdueOnly, search
-        );
+                allowedProjects, projectId, effectiveAssignee, visibleToUserId, status, priority, dueFrom, dueTo,
+                overdueOnly, search);
         Page<Task> taskPage = taskRepository.findAll(spec, pageable);
         return PageResponse.from(enrichTasksPage(taskPage));
     }
 
     @Transactional(readOnly = true)
     public PageResponse<TaskResponse> getMyTasks(TaskStatus status, TaskPriority priority, Boolean overdueOnly,
-                                                 String search, int page, int size, String sortBy, String sortDir,
-                                                 AuthPrincipal actor) {
+            String search, int page, int size, String sortBy, String sortDir,
+            AuthPrincipal actor) {
         String safeSort = ALLOWED_SORTS.contains(sortBy) ? sortBy : "dueDate";
         Sort.Direction dir = "desc".equalsIgnoreCase(sortDir) ? Sort.Direction.DESC : Sort.Direction.ASC;
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by(dir, safeSort));
 
         Specification<Task> spec = TaskSpecifications.filterTasks(
-                null, null, actor.userId(), null, status, priority, null, null, overdueOnly, search
-        );
+                null, null, actor.userId(), null, status, priority, null, null, overdueOnly, search);
         return PageResponse.from(enrichTasksPage(taskRepository.findAll(spec, pageable)));
     }
 
@@ -198,15 +205,18 @@ public class TaskService {
         task.setDescription(trimToNull(request.description()));
 
         if (task.getPriority() != request.priority()) {
-            logActivity(task, "PRIORITY_CHANGED", "priority", task.getPriority().name(), request.priority().name(), null, actor.userId());
+            logActivity(task, "PRIORITY_CHANGED", "priority", task.getPriority().name(), request.priority().name(),
+                    null, actor.userId());
             task.setPriority(request.priority());
         }
         if (!task.getStartDate().equals(request.startDate())) {
-            logActivity(task, "START_DATE_CHANGED", "startDate", task.getStartDate().toString(), request.startDate().toString(), null, actor.userId());
+            logActivity(task, "START_DATE_CHANGED", "startDate", task.getStartDate().toString(),
+                    request.startDate().toString(), null, actor.userId());
             task.setStartDate(request.startDate());
         }
         if (!task.getDueDate().equals(request.dueDate())) {
-            logActivity(task, "DEADLINE_CHANGED", "dueDate", task.getDueDate().toString(), request.dueDate().toString(), null, actor.userId());
+            logActivity(task, "DEADLINE_CHANGED", "dueDate", task.getDueDate().toString(), request.dueDate().toString(),
+                    null, actor.userId());
             task.setDueDate(request.dueDate());
             if (!task.getDueDate().isBefore(LocalDate.now())) {
                 task.setOverdue(false);
@@ -241,7 +251,8 @@ public class TaskService {
         if (newAssigneeId != null) {
             UserSummaryDto newAssignee = fetchUserOrThrow(newAssigneeId);
             if (!newAssignee.active()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_ASSIGNEE", "Cannot assign task to a deactivated user");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_ASSIGNEE",
+                        "Cannot assign task to a deactivated user");
             }
             newLabel = newAssignee.fullName() + " (#" + newAssigneeId + ")";
         }
@@ -312,7 +323,8 @@ public class TaskService {
         }
         UserSummaryDto reviewer = fetchUserOrThrow(newReviewerId);
         if (!reviewer.active()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_REVIEWER", "Selected reviewer account is deactivated");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_REVIEWER",
+                    "Selected reviewer account is deactivated");
         }
 
         Long oldReviewerId = task.getReviewerId();
@@ -367,7 +379,7 @@ public class TaskService {
                             ". Allowed: TODO <-> IN_PROGRESS <-> IN_REVIEW -> COMPLETED (and COMPLETED -> IN_PROGRESS to reopen).");
         }
 
-        if (forward && !isAssignee && !isAdmin) {
+        if (forward && !isAssignee) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ASSIGNEE_ONLY",
                     "Only the assigned user who picked this task can move it forward or submit it for review.");
         }
@@ -375,17 +387,18 @@ public class TaskService {
             throw new ApiException(HttpStatus.FORBIDDEN, "PERMISSION_DENIED",
                     "Missing required permission: TASK_UPDATE_STATUS");
         }
-        if (current == TaskStatus.IN_PROGRESS && target == TaskStatus.TODO && !isAssignee && !isAdmin) {
+        if (current == TaskStatus.IN_PROGRESS && target == TaskStatus.TODO && !isAssignee) {
             throw new ApiException(HttpStatus.FORBIDDEN, "ASSIGNEE_ONLY",
                     "Only the assigned user or Admin can move this task back to TODO.");
         }
-        if (current == TaskStatus.IN_REVIEW && target == TaskStatus.IN_PROGRESS && !isAssignee && !isReviewer && !isAdmin) {
+        if (current == TaskStatus.IN_REVIEW && target == TaskStatus.IN_PROGRESS
+                && !isAssignee && !isReviewer && !actor.hasPermission("TASK_REJECT") && !isAdmin) {
             throw new ApiException(HttpStatus.FORBIDDEN, "REVIEWER_OR_ASSIGNEE_ONLY",
-                    "Only the Assignee (Pull Back), assigned Reviewer, or Admin can move this task back to IN_PROGRESS.");
+                    "Only the Assignee (Pull Back), assigned Reviewer, TASK_REJECT holder, or Admin can move this task back to IN_PROGRESS.");
         }
-        if (reopen && !isReviewer && !isAdmin) {
+        if (reopen && !isReviewer && !actor.hasPermission("TASK_APPROVE") && !isAdmin) {
             throw new ApiException(HttpStatus.FORBIDDEN, "TASK_REOPEN_DENIED",
-                    "Only the assigned Reviewer or Admin can reopen a completed task.");
+                    "Only the assigned Reviewer, TASK_APPROVE holder, or Admin can reopen a completed task.");
         }
 
         task.setStatus(target);
@@ -414,7 +427,8 @@ public class TaskService {
         } else {
             activityType = "STATUS_CHANGED";
         }
-        logActivity(saved, activityType, "status", current.name(), target.name(), trimToNull(request.note()), actor.userId());
+        logActivity(saved, activityType, "status", current.name(), target.name(), trimToNull(request.note()),
+                actor.userId());
         syncProjectSummarySafe(project.projectId());
 
         Map<Long, UserSummaryDto> users = fetchUsersSafe(taskUserIds(saved));
@@ -431,9 +445,9 @@ public class TaskService {
                     "You cannot approve your own task (Separation of Duties).");
         }
         boolean isReviewer = task.getReviewerId() != null && task.getReviewerId().equals(actor.userId());
-        if (!isReviewer && !actor.isAdmin()) {
+        if (!isReviewer && !actor.hasPermission("TASK_APPROVE") && !actor.isAdmin()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "REVIEWER_ONLY",
-                    "Only the assigned Reviewer (or Admin fallback) can approve this task.");
+                    "Only the assigned Reviewer, a user with TASK_APPROVE, or Admin fallback can approve this task.");
         }
 
         if (task.getStatus() != TaskStatus.IN_REVIEW) {
@@ -466,9 +480,9 @@ public class TaskService {
                     "Use Pull Back instead of Reject on your own task.");
         }
         boolean isReviewer = task.getReviewerId() != null && task.getReviewerId().equals(actor.userId());
-        if (!isReviewer && !actor.isAdmin()) {
+        if (!isReviewer && !actor.hasPermission("TASK_REJECT") && !actor.isAdmin()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "REVIEWER_ONLY",
-                    "Only the assigned Reviewer (or Admin fallback) can reject this task.");
+                    "Only the assigned Reviewer, a user with TASK_REJECT, or Admin fallback can reject this task.");
         }
 
         if (task.getStatus() != TaskStatus.IN_REVIEW) {
@@ -478,7 +492,8 @@ public class TaskService {
 
         String reason = request.reason().trim();
         if (reason.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "REJECTION_REASON_REQUIRED", "Rejection must include a reason");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "REJECTION_REASON_REQUIRED",
+                    "Rejection must include a reason");
         }
 
         task.setStatus(TaskStatus.IN_PROGRESS);
@@ -520,8 +535,7 @@ public class TaskService {
                     c.getId(), taskId, c.getAuthorId(),
                     u != null ? u.fullName() : "User #" + c.getAuthorId(),
                     u != null ? u.role() : "UNKNOWN",
-                    c.getContent(), c.getCreatedAt(), c.getUpdatedAt()
-            );
+                    c.getContent(), c.getCreatedAt(), c.getUpdatedAt());
         }).toList();
     }
 
@@ -549,8 +563,7 @@ public class TaskService {
         return new TaskCommentResponse(
                 saved.getId(), taskId, actor.userId(),
                 actor.fullName(), actor.role(), saved.getContent(),
-                saved.getCreatedAt(), saved.getUpdatedAt()
-        );
+                saved.getCreatedAt(), saved.getUpdatedAt());
     }
 
     @Transactional(readOnly = true)
@@ -568,9 +581,9 @@ public class TaskService {
                     l.getId(), taskId, l.getActivityType(), l.getFieldName(),
                     l.getOldValue(), l.getNewValue(), l.getComment(),
                     l.getPerformedBy(),
-                    u != null ? u.fullName() : (l.getPerformedBy() == 0L ? "System Scheduler" : "User #" + l.getPerformedBy()),
-                    l.getCreatedAt()
-            );
+                    u != null ? u.fullName()
+                            : (l.getPerformedBy() == 0L ? "System Scheduler" : "User #" + l.getPerformedBy()),
+                    l.getCreatedAt());
         }).toList();
     }
 
@@ -580,7 +593,8 @@ public class TaskService {
             long total = taskRepository.countByProjectId(projectId);
             long completed = taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.COMPLETED);
             long active = total - completed;
-            projectServiceClient.syncTaskSummary(projectId, new TaskSummarySyncRequest((int) total, (int) active, (int) completed));
+            projectServiceClient.syncTaskSummary(projectId,
+                    new TaskSummarySyncRequest((int) total, (int) active, (int) completed));
         } catch (Exception ex) {
             log.warn("One-way task summary sync failed for project {}: {}", projectId, ex.getMessage());
         }
@@ -588,7 +602,8 @@ public class TaskService {
 
     private void validateDates(LocalDate startDate, LocalDate dueDate) {
         if (dueDate.isBefore(startDate)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TASK_DATES", "Due date cannot be earlier than start date");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_TASK_DATES",
+                    "Due date cannot be earlier than start date");
         }
     }
 
@@ -620,7 +635,8 @@ public class TaskService {
         try {
             return projectServiceClient.getProjectAccessCheck(projectId);
         } catch (FeignException.NotFound ex) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "Project not found with id: " + projectId);
+            throw new ApiException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND",
+                    "Project not found with id: " + projectId);
         }
     }
 
@@ -650,8 +666,10 @@ public class TaskService {
         Set<Long> userIds = new HashSet<>();
         Set<Long> projectIds = new HashSet<>();
         for (Task t : taskPage.getContent()) {
-            if (t.getAssigneeId() != null) userIds.add(t.getAssigneeId());
-            if (t.getReviewerId() != null) userIds.add(t.getReviewerId());
+            if (t.getAssigneeId() != null)
+                userIds.add(t.getAssigneeId());
+            if (t.getReviewerId() != null)
+                userIds.add(t.getReviewerId());
             userIds.add(t.getCreatedBy());
             projectIds.add(t.getProjectId());
         }
@@ -667,7 +685,8 @@ public class TaskService {
         return taskPage.map(t -> toResponse(t, projectNames.get(t.getProjectId()), users));
     }
 
-    private void logActivity(Task task, String type, String field, String oldVal, String newVal, String comment, Long actorId) {
+    private void logActivity(Task task, String type, String field, String oldVal, String newVal, String comment,
+            Long actorId) {
         TaskActivityLog logEntry = new TaskActivityLog();
         logEntry.setTask(task);
         logEntry.setActivityType(type);
@@ -681,14 +700,18 @@ public class TaskService {
 
     private Task findOrThrow(Long id) {
         return taskRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND", "Task not found with id: " + id));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TASK_NOT_FOUND",
+                        "Task not found with id: " + id));
     }
 
     private Set<Long> taskUserIds(Task t) {
         Set<Long> ids = new HashSet<>();
-        if (t.getAssigneeId() != null) ids.add(t.getAssigneeId());
-        if (t.getReviewerId() != null) ids.add(t.getReviewerId());
-        if (t.getCreatedBy() != null) ids.add(t.getCreatedBy());
+        if (t.getAssigneeId() != null)
+            ids.add(t.getAssigneeId());
+        if (t.getReviewerId() != null)
+            ids.add(t.getReviewerId());
+        if (t.getCreatedBy() != null)
+            ids.add(t.getCreatedBy());
         return ids;
     }
 
@@ -705,10 +728,12 @@ public class TaskService {
                 t.getTitle(),
                 t.getDescription(),
                 t.getAssigneeId(),
-                t.getAssigneeId() == null ? "Unassigned" : (assignee != null ? assignee.fullName() : "User #" + t.getAssigneeId()),
+                t.getAssigneeId() == null ? "Unassigned"
+                        : (assignee != null ? assignee.fullName() : "User #" + t.getAssigneeId()),
                 assignee != null ? assignee.email() : null,
                 effectiveReviewerId,
-                reviewer != null ? reviewer.fullName() : (effectiveReviewerId != null ? "User #" + effectiveReviewerId : "Not Assigned"),
+                reviewer != null ? reviewer.fullName()
+                        : (effectiveReviewerId != null ? "User #" + effectiveReviewerId : "Not Assigned"),
                 t.getCreatedBy(),
                 creator != null ? creator.fullName() : "User #" + t.getCreatedBy(),
                 t.getUpdatedBy(),
@@ -722,8 +747,7 @@ public class TaskService {
                 t.isOverdueNow() || t.isOverdue(),
                 t.getOverdueDetectedAt(),
                 t.getCreatedAt(),
-                t.getUpdatedAt()
-        );
+                t.getUpdatedAt());
     }
 
     private String generateTempKey() {
@@ -731,7 +755,8 @@ public class TaskService {
     }
 
     private String trimToNull(String value) {
-        if (value == null) return null;
+        if (value == null)
+            return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

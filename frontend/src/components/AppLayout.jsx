@@ -42,7 +42,8 @@ function getTopbarTitle(path = '') {
   if (path.startsWith('/teams')) return 'Teams';
   if (path === '/projects/new') return 'Create Project';
   if (path.endsWith('/members')) return 'Project Members';
-  if (path.endsWith('/board')) return 'Kanban Board';
+  if (path === '/tasks/board') return 'Tasks';
+  if (path.endsWith('/board')) return 'Project Task Board';
   if (path.startsWith('/projects/')) return 'Project Details';
   if (path === '/projects') return 'Projects';
   if (path === '/tasks/new') return 'Create Task';

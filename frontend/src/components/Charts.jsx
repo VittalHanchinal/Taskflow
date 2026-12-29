@@ -1,7 +1,7 @@
 export function StatusDonutChart({ segments = [], centerLabel = 'Tasks' }) {
   const total = segments.reduce((sum, s) => sum + (Number(s.value) || 0), 0);
-  const size = 168;
-  const stroke = 20;
+  const size = 116;
+  const stroke = 14;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
 

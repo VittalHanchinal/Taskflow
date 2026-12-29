@@ -115,6 +115,8 @@ export function EmployeeDashboardPage() {
           pillColor="#059669"
           icon={CheckCircle2}
           iconBg="linear-gradient(135deg, #10b981, #059669)"
+          to="/my-tasks"
+          search={{ status: 'COMPLETED' }}
         />
         <StatCard
           label="In Progress"
@@ -125,6 +127,8 @@ export function EmployeeDashboardPage() {
           pillColor="#ea580c"
           icon={Clock}
           iconBg="linear-gradient(135deg, #f97316, #ea580c)"
+          to="/my-tasks"
+          search={{ status: 'IN_PROGRESS' }}
         />
         <StatCard
           label="In Review"
@@ -135,6 +139,8 @@ export function EmployeeDashboardPage() {
           pillColor="#dc2626"
           icon={AlertCircle}
           iconBg="linear-gradient(135deg, #ef4444, #dc2626)"
+          to="/my-tasks"
+          search={{ status: 'IN_REVIEW' }}
         />
         <StatCard
           label="Overdue"
@@ -145,10 +151,12 @@ export function EmployeeDashboardPage() {
           pillColor="#d97706"
           icon={TrendingUp}
           iconBg="linear-gradient(135deg, #fbbf24, #d97706)"
+          to="/my-tasks"
+          search={{ overdueOnly: true }}
         />
       </div>
 
-      <div className="two-col" style={{ marginBottom: 22 }}>
+      <div className="two-col" style={{ marginBottom: 14 }}>
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Upcoming Deadlines</h2>
