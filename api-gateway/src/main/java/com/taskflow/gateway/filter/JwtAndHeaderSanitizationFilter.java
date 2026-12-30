@@ -26,13 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Edge security filter:
- * 1. Blocks external access to /internal/** paths.
- * 2. Strips any client-supplied identity or internal-key headers to prevent spoofing.
- * 3. Validates JWT signature, issuer, token type, and expiration on all protected routes.
- * 4. Forwards the original Authorization header intact for downstream defense-in-depth verification.
- */
 @Component
 public class JwtAndHeaderSanitizationFilter implements GlobalFilter, Ordered {
 
@@ -41,16 +34,14 @@ public class JwtAndHeaderSanitizationFilter implements GlobalFilter, Ordered {
             "/api/v1/auth/register",
             "/api/v1/auth/refresh",
             "/actuator/health",
-            "/actuator/info"
-    );
+            "/actuator/info");
 
     private static final List<String> STRIPPED_HEADERS = List.of(
             "X-User-Id",
             "X-User-Email",
             "X-User-Role",
             "X-Auth-Verified",
-            "X-Internal-Service-Key"
-    );
+            "X-Internal-Service-Key");
 
     private final JwtTokenValidator tokenValidator;
     private final ObjectMapper objectMapper;
@@ -89,7 +80,8 @@ public class JwtAndHeaderSanitizationFilter implements GlobalFilter, Ordered {
 
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return writeError(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Missing or invalid Authorization header");
+            return writeError(exchange, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+                    "Missing or invalid Authorization header");
         }
 
         String token = authHeader.substring(7).trim();

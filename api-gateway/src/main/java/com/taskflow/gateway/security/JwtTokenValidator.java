@@ -13,13 +13,14 @@ import javax.crypto.SecretKey;
 @Component
 public class JwtTokenValidator {
 
-    public record VerifiedIdentity(String userId, String email, String role) {}
+    public record VerifiedIdentity(String userId, String email, String role) {
+    }
 
     private final SecretKey signingKey;
     private final String issuer;
 
     public JwtTokenValidator(@Value("${taskflow.jwt.secret}") String secret,
-                             @Value("${taskflow.jwt.issuer:taskflow-auth}") String issuer) {
+            @Value("${taskflow.jwt.issuer:taskflow-auth}") String issuer) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("JWT_SECRET environment variable must be configured.");
         }
@@ -45,7 +46,6 @@ public class JwtTokenValidator {
         return new VerifiedIdentity(
                 claims.getSubject(),
                 claims.get("email", String.class),
-                claims.get("role", String.class)
-        );
+                claims.get("role", String.class));
     }
 }
