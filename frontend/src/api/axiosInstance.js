@@ -1,11 +1,24 @@
 import axios from 'axios';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1';
+const SESSION_FLAG_KEY = 'tf_session_active';
 
 // In-memory access token store (NEVER localStorage/sessionStorage!)
 let accessToken = null;
 let onAuthFailure = null;
 let refreshPromise = null;
+
+export function markSessionActive(active) {
+  if (active) {
+    sessionStorage.setItem(SESSION_FLAG_KEY, '1');
+  } else {
+    sessionStorage.removeItem(SESSION_FLAG_KEY);
+  }
+}
+
+export function hasActiveTabSession() {
+  return sessionStorage.getItem(SESSION_FLAG_KEY) === '1';
+}
 
 export function setAccessToken(token) {
   accessToken = token;
@@ -17,6 +30,22 @@ export function getAccessToken() {
 
 export function registerAuthFailureHandler(handler) {
   onAuthFailure = handler;
+}
+
+export function refreshSession() {
+  if (!refreshPromise) {
+    refreshPromise = axios
+      .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true })
+      .then((res) => {
+        const data = res.data?.data;
+        setAccessToken(data?.accessToken || null);
+        return data;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
 }
 
 export const api = axios.create({
@@ -47,25 +76,14 @@ api.interceptors.response.use(
     if (status === 401 && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
       try {
-        if (!refreshPromise) {
-          refreshPromise = axios
-            .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true })
-            .then((res) => {
-              const newToken = res.data?.data?.accessToken;
-              setAccessToken(newToken);
-              return res.data?.data;
-            })
-            .finally(() => {
-              refreshPromise = null;
-            });
-        }
-        const refreshed = await refreshPromise;
+        const refreshed = await refreshSession();
         if (refreshed?.accessToken) {
           originalRequest.headers.Authorization = `Bearer ${refreshed.accessToken}`;
           return api(originalRequest);
         }
       } catch (refreshError) {
         setAccessToken(null);
+        markSessionActive(false);
         if (onAuthFailure) {
           onAuthFailure();
         }

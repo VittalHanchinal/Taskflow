@@ -6,6 +6,7 @@ import com.taskflow.task.entity.TaskActivityLog;
 import com.taskflow.task.repository.OverdueNotificationRepository;
 import com.taskflow.task.repository.TaskActivityLogRepository;
 import com.taskflow.task.repository.TaskRepository;
+import com.taskflow.task.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -27,16 +28,19 @@ public class OverdueTaskScheduler {
     private final TaskRepository taskRepository;
     private final OverdueNotificationRepository notificationRepository;
     private final TaskActivityLogRepository activityRepository;
+    private final NotificationService notificationService;
 
     public OverdueTaskScheduler(
             @Value("${taskflow.scheduler.overdue.enabled:true}") boolean enabled,
             TaskRepository taskRepository,
             OverdueNotificationRepository notificationRepository,
-            TaskActivityLogRepository activityRepository) {
+            TaskActivityLogRepository activityRepository,
+            NotificationService notificationService) {
         this.enabled = enabled;
         this.taskRepository = taskRepository;
         this.notificationRepository = notificationRepository;
         this.activityRepository = activityRepository;
+        this.notificationService = notificationService;
     }
 
     @Scheduled(cron = "${taskflow.scheduler.overdue.cron:0 */5 * * * *}")
@@ -89,6 +93,10 @@ public class OverdueTaskScheduler {
                 logEntry.setComment("Automatically flagged overdue (due date: " + task.getDueDate() + ")");
                 logEntry.setPerformedBy(SYSTEM_ACTOR_ID);
                 activityRepository.save(logEntry);
+                notificationService.notifySafe(
+                        task.getAssigneeId(), task.getId(), "OVERDUE",
+                        "Task overdue: " + task.getTaskKey(),
+                        "\"" + task.getTitle() + "\" was due on " + task.getDueDate() + ".");
 
                 newlyNotified++;
             }

@@ -57,20 +57,20 @@ export function StatCard({
 }) {
   const card = (
     <div className="stat-card" style={to ? { cursor: 'pointer' } : undefined}>
-      <div className="stat-card-top">
-        {Icon && (
-          <div className="stat-icon" style={{ background: iconBg, color: iconColor }}>
-            <Icon size={17} />
-          </div>
-        )}
-        {pill !== undefined && pill !== null && (
-          <span className="stat-pill" style={{ background: pillBg, color: pillColor }}>
-            {pill}
-          </span>
-        )}
-      </div>
-      <div>
-        <div className="stat-label">{label}</div>
+      {Icon && (
+        <div className="stat-icon" style={{ background: iconBg, color: iconColor }}>
+          <Icon size={17} />
+        </div>
+      )}
+      <div className="stat-body">
+        <div className="stat-body-top">
+          <div className="stat-label">{label}</div>
+          {pill !== undefined && pill !== null && (
+            <span className="stat-pill" style={{ background: pillBg, color: pillColor }}>
+              {pill}
+            </span>
+          )}
+        </div>
         <div className="stat-value">{value ?? 0}</div>
         {hint && <div className="stat-hint">{hint}</div>}
       </div>

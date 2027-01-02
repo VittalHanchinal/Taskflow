@@ -1,3 +1,4 @@
+import { Select } from '../components/CustomSelect';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -7,6 +8,7 @@ import {
   Edit2,
   History,
   MessageSquare,
+  Plus,
   Trash2,
   X,
   XCircle,
@@ -35,6 +37,8 @@ export function TaskDetailsPage() {
   const [editForm, setEditForm] = useState(null);
   const [newAssigneeId, setNewAssigneeId] = useState('');
   const [newReviewerId, setNewReviewerId] = useState('');
+  const [subtaskTitle, setSubtaskTitle] = useState('');
+  const [subtaskPriority, setSubtaskPriority] = useState('MEDIUM');
 
   const taskQuery = useQuery({ queryKey: ['tasks', taskId], queryFn: () => tasksApi.get(taskId) });
   const task = taskQuery.data;
@@ -49,6 +53,37 @@ export function TaskDetailsPage() {
     queryKey: ['projects', String(task?.projectId), 'members'],
     queryFn: () => projectsApi.members(task.projectId),
     enabled: Boolean(task?.projectId) && isManagerOrAdmin,
+  });
+  const canCreateTask = hasPermission('TASK_CREATE');
+  const isParentTask = task != null && task.parentTaskId == null;
+
+  const subtasksQuery = useQuery({
+    queryKey: ['tasks', taskId, 'subtasks'],
+    queryFn: () => tasksApi.subtasks(taskId),
+    enabled: Boolean(task) && isParentTask,
+  });
+
+  const createSubtaskMutation = useMutation({
+    mutationFn: () =>
+      tasksApi.create({
+        projectId: task.projectId,
+        parentTaskId: task.id,
+        title: subtaskTitle.trim(),
+        description: null,
+        assigneeId: null,
+        reviewerId: task.reviewerId || user?.id,
+        priority: subtaskPriority,
+        startDate: task.startDate,
+        dueDate: task.dueDate,
+      }),
+    onSuccess: () => {
+      setSubtaskTitle('');
+      setSubtaskPriority('MEDIUM');
+      setSuccess('Subtask created in Unassigned pool.');
+      setError('');
+      invalidateAll();
+    },
+    onError: (err) => setError(extractErrorMessage(err)),
   });
 
   const invalidateAll = () => {
@@ -152,6 +187,14 @@ export function TaskDetailsPage() {
             <Link to="/projects/$projectId" params={{ projectId: String(task.projectId) }}>
               {task.projectName}
             </Link>
+            {task.parentTaskId && (
+              <>
+                {' · '}Parent:{' '}
+                <Link to="/tasks/$taskId" params={{ taskId: String(task.parentTaskId) }}>
+                  Task #{task.parentTaskId}
+                </Link>
+              </>
+            )}
           </p>
         </div>
 
@@ -172,11 +215,11 @@ export function TaskDetailsPage() {
                 Back to To Do
               </button>
               <button className="btn btn-primary" onClick={() => statusMutation.mutate({ target: 'IN_REVIEW' })} disabled={statusMutation.isPending}>
-                Submit for Review
+                Submit for Code Review
               </button>
             </>
           )}
-          {isAssignee && task.status === 'IN_REVIEW' && (
+          {isAssignee && (task.status === 'IN_REVIEW' || task.status === 'QA_TESTING') && (
             <button className="btn btn-secondary" onClick={() => statusMutation.mutate({ target: 'IN_PROGRESS' })} disabled={statusMutation.isPending}>
               Pull Back to In Progress
             </button>
@@ -186,16 +229,16 @@ export function TaskDetailsPage() {
               Reopen Task
             </button>
           )}
-          {task.status === 'IN_REVIEW' && canReviewThis && (
+          {(task.status === 'IN_REVIEW' || task.status === 'QA_TESTING') && canReviewThis && (
             <>
               {canApproveThis && (
                 <button className="btn btn-success" onClick={() => approveMutation.mutate()} disabled={approveMutation.isPending}>
-                  <CheckCircle2 size={15} /> Approve
+                  <CheckCircle2 size={15} /> {task.status === 'QA_TESTING' ? 'QA Pass (Complete)' : 'Pass Code Review → QA'}
                 </button>
               )}
               {canRejectThis && (
                 <button className="btn btn-danger" onClick={() => { setRejectError(''); setRejectOpen(true); }}>
-                  <XCircle size={15} /> Reject
+                  <XCircle size={15} /> {task.status === 'QA_TESTING' ? 'Fail QA (Bug)' : 'Reject'}
                 </button>
               )}
             </>
@@ -247,12 +290,12 @@ export function TaskDetailsPage() {
               <div className="grid-2">
                 <div className="form-group">
                   <label className="form-label">Priority</label>
-                  <select className="select" value={editForm.priority} onChange={(e) => setEditForm({ ...editForm, priority: e.target.value })}>
+                  <Select className="select" value={editForm.priority} onChange={(e) => setEditForm({ ...editForm, priority: e.target.value })}>
                     <option value="LOW">LOW</option>
                     <option value="MEDIUM">MEDIUM</option>
                     <option value="HIGH">HIGH</option>
                     <option value="CRITICAL">CRITICAL</option>
-                  </select>
+                  </Select>
                 </div>
                 <div />
                 <div className="form-group">
@@ -311,7 +354,7 @@ export function TaskDetailsPage() {
                 <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12, marginTop: 4 }}>
                   <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Assign / Reassign Task</label>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <select className="select" value={newAssigneeId} onChange={(e) => setNewAssigneeId(e.target.value)}>
+                    <Select className="select" value={newAssigneeId} onChange={(e) => setNewAssigneeId(e.target.value)}>
                       <option value="">Select member...</option>
                       <option value="UNASSIGNED">Unassigned (Return to Pool)</option>
                       {membersQuery.data
@@ -319,7 +362,7 @@ export function TaskDetailsPage() {
                         .map((m) => (
                           <option key={m.userId} value={m.userId}>{m.fullName}</option>
                         ))}
-                    </select>
+                    </Select>
                     <button
                       className="btn btn-secondary"
                       disabled={!newAssigneeId || reassignMutation.isPending}
@@ -333,14 +376,14 @@ export function TaskDetailsPage() {
                 <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12 }}>
                   <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Change Reviewer</label>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <select className="select" value={newReviewerId} onChange={(e) => setNewReviewerId(e.target.value)}>
+                    <Select className="select" value={newReviewerId} onChange={(e) => setNewReviewerId(e.target.value)}>
                       <option value="">Current: {task.reviewerName}</option>
                       {membersQuery.data
                         .filter((m) => m.userId !== task.assigneeId)
                         .map((m) => (
                           <option key={m.userId} value={m.userId}>{m.fullName}</option>
                         ))}
-                    </select>
+                    </Select>
                     <button
                       className="btn btn-secondary"
                       disabled={!newReviewerId || reviewerMutation.isPending}
@@ -355,6 +398,94 @@ export function TaskDetailsPage() {
           </div>
         </div>
       </div>
+      {isParentTask && (
+        <div className="card" style={{ marginTop: 14 }}>
+          <div className="card-header">
+            <h2 className="card-title">
+              Subtasks
+              <span className="dash-count-pill">{subtasksQuery.data?.length ?? 0}</span>
+            </h2>
+          </div>
+          <div className="card-body">
+            {canCreateTask && (
+              <form
+                style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!subtaskTitle.trim()) return;
+                  createSubtaskMutation.mutate();
+                }}
+              >
+                <input
+                  className="input"
+                  style={{ flex: '1 1 260px' }}
+                  placeholder="Add a subtask (e.g., Build JWT endpoint, Write QA tests)..."
+                  value={subtaskTitle}
+                  onChange={(e) => setSubtaskTitle(e.target.value)}
+                  maxLength={180}
+                />
+                <Select
+                  className="select"
+                  value={subtaskPriority}
+                  onChange={(e) => setSubtaskPriority(e.target.value)}
+                >
+                  <option value="LOW">LOW</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                </Select>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={!subtaskTitle.trim() || createSubtaskMutation.isPending}
+                >
+                  <Plus size={14} /> {createSubtaskMutation.isPending ? 'Adding...' : 'Add Subtask'}
+                </button>
+              </form>
+            )}
+
+            <div className="table-wrapper">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Subtask</th>
+                    <th>Assignee</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(subtasksQuery.data || []).map((s) => (
+                    <tr key={s.id}>
+                      <td>
+                        <Link to="/tasks/$taskId" params={{ taskId: String(s.id) }} style={{ fontWeight: 600 }}>
+                          {s.title}
+                        </Link>
+                        <div className="cell-sub">{s.taskKey}</div>
+                      </td>
+                      <td style={{ color: s.assigneeId == null ? '#c2410c' : 'inherit', fontWeight: s.assigneeId == null ? 600 : 400 }}>
+                        {s.assigneeName}
+                      </td>
+                      <td><PriorityBadge priority={s.priority} /></td>
+                      <td><TaskStatusBadge status={s.status} /></td>
+                      <td>{formatDate(s.dueDate)}</td>
+                    </tr>
+                  ))}
+                  {!subtasksQuery.data?.length && (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 20 }}>
+                        No subtasks yet. Split this task into smaller steps above.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
 
       {rejectOpen && (
         <div className="modal-backdrop" onClick={() => { setRejectError(''); setRejectOpen(false); }}>

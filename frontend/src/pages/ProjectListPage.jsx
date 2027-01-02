@@ -1,3 +1,4 @@
+import { Select } from '../components/CustomSelect';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -84,20 +85,20 @@ export function ProjectListPage() {
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             />
-            <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
+            <Select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
               <option value="">All Statuses</option>
-              <option value="PLANNED">Planned</option>
+              <option value="PLANNED">Not Assigned / Not Started</option>
               <option value="ACTIVE">Active</option>
               <option value="ON_HOLD">On Hold</option>
               <option value="COMPLETED">Completed</option>
               <option value="CANCELLED">Cancelled</option>
-            </select>
-            <select className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            </Select>
+            <Select className="select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
               <option value="updatedAt">Recently Updated</option>
               <option value="endDate">End Date</option>
               <option value="completionPercentage">Progress %</option>
               <option value="name">Name</option>
-            </select>
+            </Select>
           </div>
         </div>
 
@@ -117,6 +118,7 @@ export function ProjectListPage() {
                   <tr>
                     <th>Project</th>
                     <th>Manager</th>
+                    <th>Team</th>
                     <th>Timeline</th>
                     <th>Members</th>
                     <th>Tasks</th>
@@ -135,12 +137,19 @@ export function ProjectListPage() {
                         <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{proj.projectCode}</div>
                       </td>
                       <td>{proj.managerName}</td>
+                      <td>
+                        <span style={{ fontSize: 12.5, fontWeight: 600, color: proj.teamCount > 0 ? '#047857' : 'var(--color-text-muted)' }}>
+                          {proj.teamCount > 0
+                            ? `${proj.teamCount} team${proj.teamCount > 1 ? 's' : ''}`
+                            : 'None'}
+                        </span>
+                      </td>
                       <td style={{ fontSize: 13 }}>
                         {formatDate(proj.startDate)} – {formatDate(proj.endDate)}
                       </td>
                       <td>{proj.memberCount}</td>
                       <td>{proj.completedTasks}/{proj.totalTasks}</td>
-                      <td><ProjectStatusBadge status={proj.status} /></td>
+                      <td><ProjectStatusBadge status={proj.status} teamCount={proj.teamCount} /></td>
                       <td><ProgressBar value={proj.completionPercentage} /></td>
                       {showActions && (
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>

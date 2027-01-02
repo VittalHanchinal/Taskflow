@@ -17,6 +17,12 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
 
     long countByProjectIdAndStatus(Long projectId, TaskStatus status);
 
+    List<Task> findByParentTaskIdOrderByIdAsc(Long parentTaskId);
+
+    long countByParentTaskId(Long parentTaskId);
+
+    List<Task> findBySprintId(Long sprintId);
+
     @Query("SELECT COUNT(t) FROM Task t WHERE t.projectId = :projectId AND t.status <> com.taskflow.task.entity.TaskStatus.COMPLETED")
     long countActiveByProjectId(@Param("projectId") Long projectId);
 

@@ -1,6 +1,7 @@
+import { Select } from '../components/CustomSelect';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, RotateCcw, Save, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
+import { RotateCcw, Save, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
 import { accessApi } from '../api/accessApi';
 import { usersApi } from '../api/services';
 import { extractErrorMessage } from '../api/axiosInstance';
@@ -20,6 +21,23 @@ const ACTION_TO_MENU = Object.fromEntries(
   Object.entries(MENU_TO_ACTION).map(([menu, action]) => [action, menu])
 );
 
+const ACCESS_TIER_LABEL = {
+  ADMIN: 'Admin',
+  MANAGER: 'Manager',
+  PRODUCT_OWNER: 'Product Owner',
+  SCRUM_MASTER: 'Scrum Master',
+  TEAM_LEAD: 'Team Lead',
+  DEVELOPER: 'Developer',
+  DESIGNER: 'UI/UX Designer',
+  TESTER: 'Tester (QA)',
+  PROJECT_MANAGER: 'Legacy Project Manager',
+  EMPLOYEE: 'Legacy Employee',
+};
+
+function getRoleDisplayLabel(role) {
+  return ACCESS_TIER_LABEL[role.code] || role.displayName;
+}
+
 export function AccessControlPage() {
   const queryClient = useQueryClient();
   const { refreshAccess } = useAuth();
@@ -30,14 +48,12 @@ export function AccessControlPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [newRole, setNewRole] = useState({ code: '', displayName: '', homeRoute: '/employee/dashboard' });
   const [selectedUserId, setSelectedUserId] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
   const [overrideFilterUserId, setOverrideFilterUserId] = useState('');
 
   const rolesQuery = useQuery({ queryKey: ['access', 'roles'], queryFn: accessApi.listRoles });
   const permsQuery = useQuery({ queryKey: ['access', 'permissions'], queryFn: accessApi.listPermissions });
-  const flagsQuery = useQuery({ queryKey: ['access', 'features'], queryFn: accessApi.listFeatures });
   const usersQuery = useQuery({
     queryKey: ['users', 'dropdown'],
     queryFn: () => usersApi.list({ page: 0, size: 200 }),
@@ -57,9 +73,15 @@ export function AccessControlPage() {
     enabled: Boolean(selectedUserId),
   });
 
-  const roles = rolesQuery.data || [];
+  const rawRoles = rolesQuery.data || [];
+  const hasSplitLeaders = rawRoles.some((r) => ['MANAGER', 'PRODUCT_OWNER', 'SCRUM_MASTER', 'TEAM_LEAD'].includes(r.code));
+  const hasSplitDelivery = rawRoles.some((r) => ['DEVELOPER', 'DESIGNER', 'TESTER'].includes(r.code));
+  const roles = rawRoles.filter((r) => {
+    if (hasSplitLeaders && r.code === 'PROJECT_MANAGER') return false;
+    if (hasSplitDelivery && r.code === 'EMPLOYEE') return false;
+    return true;
+  });
   const permissions = permsQuery.data || [];
-  const flags = flagsQuery.data || [];
   const users = usersQuery.data?.content || [];
   const overrides = overridesQuery.data || [];
   const selectedUserOverrides = selectedUserOverridesQuery.data || [];
@@ -192,35 +214,6 @@ export function AccessControlPage() {
     },
   });
 
-  const createRoleMutation = useMutation({
-    mutationFn: accessApi.createRole,
-    onSuccess: (created) => {
-      setError('');
-      setSuccess(`Role "${created.code}" created successfully.`);
-      setNewRole({ code: '', displayName: '', homeRoute: '/employee/dashboard' });
-      queryClient.invalidateQueries({ queryKey: ['access', 'roles'] });
-    },
-    onError: (err) => {
-      setSuccess('');
-      setError(extractErrorMessage(err));
-    },
-  });
-
-  const toggleFlagMutation = useMutation({
-    mutationFn: ({ code, enabled }) => accessApi.toggleFeature(code, enabled),
-    onSuccess: async (updated) => {
-      setError('');
-      setSuccess(`${updated.code} turned ${updated.enabled ? 'ON' : 'OFF'}.`);
-      queryClient.invalidateQueries({ queryKey: ['access', 'features'] });
-      queryClient.invalidateQueries({ queryKey: ['access', 'user-effective'] });
-      await refreshAccess();
-    },
-    onError: (err) => {
-      setSuccess('');
-      setError(extractErrorMessage(err));
-    },
-  });
-
   const toggleCheck = (permId) => {
     const perm = permissions.find((p) => p.id === permId);
     setCheckedIds((prev) => {
@@ -263,7 +256,7 @@ export function AccessControlPage() {
             Access Control
           </h1>
           <p className="page-subtitle">
-            Manage role permissions, inspect or override access for individual users, feature switches, and custom roles.
+            Manage role permissions and inspect or override access for individual users.
           </p>
         </div>
       </div>
@@ -291,18 +284,6 @@ export function AccessControlPage() {
           <UserCheck size={16} />
           User Access (Overrides)
         </button>
-        <button
-          className={`btn ${activeTab === 'features' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => switchTab('features')}
-        >
-          Feature Flags
-        </button>
-        <button
-          className={`btn ${activeTab === 'roles' ? 'btn-primary' : 'btn-secondary'}`}
-          onClick={() => switchTab('roles')}
-        >
-          Roles
-        </button>
       </div>
 
       {/* TAB 1: ROLE PERMISSIONS MATRIX */}
@@ -321,7 +302,7 @@ export function AccessControlPage() {
                 <label htmlFor="role-select" className="form-label" style={{ margin: 0, whiteSpace: 'nowrap' }}>
                   Role:
                 </label>
-                <select
+                <Select
                   id="role-select"
                   className="select"
                   style={{ width: 250 }}
@@ -334,10 +315,10 @@ export function AccessControlPage() {
                 >
                   {roles.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.displayName} ({r.code})
+                      {getRoleDisplayLabel(r)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
               <button
@@ -469,7 +450,7 @@ export function AccessControlPage() {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, alignItems: 'end' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label htmlFor="override-user" className="form-label">Select User</label>
-                  <select
+                  <Select
                     id="override-user"
                     className="select"
                     value={selectedUserId}
@@ -482,10 +463,10 @@ export function AccessControlPage() {
                     <option value="">-- Choose a user to inspect their access --</option>
                     {users.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.fullName} ({u.role}) — {u.email}
+                        {u.fullName} — {u.jobTitle || u.role} ({u.email})
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="form-group" style={{ marginBottom: 0 }}>
@@ -534,7 +515,9 @@ export function AccessControlPage() {
                             </span>
                           </div>
                           <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 2 }}>
-                            Base Role: <code>{selectedUserAccess?.role || selectedUser.role}</code>
+                            Employee Role: <strong>{selectedUser.jobTitle || 'Employee'}</strong>
+                            {' • '}
+                            Access Group: <strong>{ACCESS_TIER_LABEL[selectedUserAccess?.role] || selectedUserAccess?.role || selectedUser.role}</strong>
                             {' • '}
                             Active Permissions: <strong>{effectiveSet.size}</strong>
                             {' • '}
@@ -696,7 +679,7 @@ export function AccessControlPage() {
                 <div className="card-title">All Active User Exceptions ({overrides.length})</div>
                 <div className="card-subtitle">Every special ALLOW / DENY rule saved in MySQL right now.</div>
               </div>
-              <select
+              <Select
                 aria-label="Filter exceptions by user"
                 className="select"
                 style={{ width: 240 }}
@@ -705,9 +688,9 @@ export function AccessControlPage() {
               >
                 <option value="">All Users</option>
                 {users.map((u) => (
-                  <option key={u.id} value={u.id}>{u.fullName}</option>
+                  <option key={u.id} value={u.id}>{u.fullName} — {u.jobTitle || u.role}</option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div className="card-body" style={{ padding: 0 }}>
@@ -737,7 +720,7 @@ export function AccessControlPage() {
                             <div style={{ fontWeight: 600 }}>{o.userName}</div>
                             <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{o.userEmail}</div>
                           </td>
-                          <td><code>{o.userRole}</code></td>
+                          <td>{ACCESS_TIER_LABEL[o.userRole] || o.userRole}</td>
                           <td>
                             <div style={{ fontWeight: 500 }}>{o.permissionLabel}</div>
                             <div style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}><code>{o.permissionCode}</code></div>
@@ -778,162 +761,6 @@ export function AccessControlPage() {
                   </table>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: FEATURE FLAGS */}
-      {activeTab === 'features' && (
-        <div className="card">
-          <div className="card-header">
-            <div>
-              <div className="card-title">Feature Flags (Whole App)</div>
-              <div className="card-subtitle">Turn an entire module ON or OFF for every user instantly.</div>
-            </div>
-          </div>
-          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {flags.map((flag) => (
-              <div
-                key={flag.code}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 16,
-                  padding: '16px 18px',
-                  border: '1px solid var(--color-border)',
-                  borderRadius: 12,
-                  background: '#f8fafc',
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontFamily: 'Consolas, monospace', fontSize: 13.5 }}>{flag.code}</div>
-                  <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 2 }}>{flag.description}</div>
-                </div>
-                <button
-                  className={`btn ${flag.enabled ? 'btn-success' : 'btn-secondary'}`}
-                  style={{ minWidth: 82 }}
-                  disabled={toggleFlagMutation.isPending}
-                  onClick={() => toggleFlagMutation.mutate({ code: flag.code, enabled: !flag.enabled })}
-                >
-                  {flag.enabled ? 'ON' : 'OFF'}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: ROLES */}
-      {activeTab === 'roles' && (
-        <div style={{ display: 'grid', gap: 20 }}>
-          <div className="card">
-            <div className="card-header">
-              <div>
-                <div className="card-title">Create Custom Role</div>
-                <div className="card-subtitle">Add a new role (e.g. <code>QA_LEAD</code>) and then assign its permissions in the Matrix tab.</div>
-              </div>
-            </div>
-            <div className="card-body">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  createRoleMutation.mutate(newRole);
-                }}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-                  gap: 14,
-                  alignItems: 'end',
-                }}
-              >
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="new-role-code" className="form-label">Role Code</label>
-                  <input
-                    id="new-role-code"
-                    className="input"
-                    placeholder="QA_LEAD"
-                    value={newRole.code}
-                    onChange={(e) => setNewRole({ ...newRole, code: e.target.value.toUpperCase() })}
-                    required
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="new-role-name" className="form-label">Display Name</label>
-                  <input
-                    id="new-role-name"
-                    className="input"
-                    placeholder="QA Lead"
-                    value={newRole.displayName}
-                    onChange={(e) => setNewRole({ ...newRole, displayName: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: 0 }}>
-                  <label htmlFor="new-role-home" className="form-label">Home Route</label>
-                  <input
-                    id="new-role-home"
-                    className="input"
-                    placeholder="/employee/dashboard"
-                    value={newRole.homeRoute}
-                    onChange={(e) => setNewRole({ ...newRole, homeRoute: e.target.value })}
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  style={{ height: 34, justifySelf: 'start', paddingLeft: 16, paddingRight: 16 }}
-                  disabled={createRoleMutation.isPending}
-                >
-                  <Plus size={16} />
-                  <span>Create Role</span>
-                </button>
-              </form>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-header">
-              <div className="card-title">All Roles</div>
-            </div>
-            <div className="card-body" style={{ padding: 0 }}>
-              <div className="table-wrapper">
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Code</th>
-                      <th scope="col">Display Name</th>
-                      <th scope="col">Home Route</th>
-                      <th scope="col">Type</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {roles.map((r) => (
-                      <tr key={r.id}>
-                        <td><code>{r.code}</code></td>
-                        <td style={{ fontWeight: 600 }}>{r.displayName}</td>
-                        <td>{r.homeRoute}</td>
-                        <td>
-                          <span
-                            style={{
-                              display: 'inline-block',
-                              padding: '3px 10px',
-                              borderRadius: 999,
-                              fontSize: 11.5,
-                              fontWeight: 600,
-                              background: r.systemRole ? '#fff7ed' : '#f1f5f9',
-                              color: r.systemRole ? '#c2410c' : '#475569',
-                            }}
-                          >
-                            {r.systemRole ? 'System (Protected)' : 'Custom'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             </div>
           </div>
         </div>

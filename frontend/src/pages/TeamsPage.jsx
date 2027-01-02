@@ -1,13 +1,16 @@
+import { Select } from '../components/CustomSelect';
 import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit2, FolderPlus, Plus, Trash2, UserPlus, Users, X } from 'lucide-react';
+import { Edit2, FolderKanban, FolderPlus, GitFork, Plus, Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { projectsApi, teamsApi, usersApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
-import { RoleBadge } from '../components/Badges';
+import { ProjectStatusBadge, RoleBadge } from '../components/Badges';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, ErrorAlert, LoadingState, SuccessAlert } from '../components/UI';
-import { formatDate } from '../utils/format';
+import { formatDate, getInitials } from '../utils/format';
+import { guessTeamRoleFromJobTitle, ROLE_META, TEAM_ROLES } from '../utils/teamRoles';
 
 export function TeamsPage() {
   const { hasPermission } = useAuth();
@@ -20,6 +23,7 @@ export function TeamsPage() {
 
   const [search, setSearch] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState(null);
+  const [activeTab, setActiveTab] = useState('members');
   const [error, setError] = useState('');
   const [createError, setCreateError] = useState('');
   const [editError, setEditError] = useState('');
@@ -32,6 +36,9 @@ export function TeamsPage() {
   const [editForm, setEditForm] = useState({ name: '', description: '', leadId: '' });
 
   const [addMemberUserId, setAddMemberUserId] = useState('');
+  const [addMemberRole, setAddMemberRole] = useState('DEVELOPER');
+  const [filterDesignation, setFilterDesignation] = useState('');
+  const [filterByRole, setFilterByRole] = useState(false);
   const [assignProjectId, setAssignProjectId] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmRemoveMember, setConfirmRemoveMember] = useState(null);
@@ -57,8 +64,8 @@ export function TeamsPage() {
   });
 
   const projectsQuery = useQuery({
-    queryKey: ['projects', 'my'],
-    queryFn: projectsApi.my,
+    queryKey: ['projects', 'picklist'],
+    queryFn: () => projectsApi.list({ page: 0, size: 100 }),
     enabled: canAssignProject,
   });
 
@@ -104,9 +111,10 @@ export function TeamsPage() {
   });
 
   const addMemberMutation = useMutation({
-    mutationFn: ({ teamId, userId }) => teamsApi.addMember(teamId, userId),
+    mutationFn: ({ teamId, userId, teamRole }) => teamsApi.addMember(teamId, userId, teamRole),
     onSuccess: () => {
       setAddMemberUserId('');
+      setAddMemberRole('DEVELOPER');
       setSuccess('Member added to team.');
       setError('');
       queryClient.invalidateQueries({ queryKey: ['teams'] });
@@ -114,6 +122,15 @@ export function TeamsPage() {
     onError: (err) => setError(extractErrorMessage(err)),
   });
 
+  const updateRoleMutation = useMutation({
+    mutationFn: ({ teamId, userId, teamRole }) => teamsApi.updateMemberRole(teamId, userId, teamRole),
+    onSuccess: () => {
+      setSuccess('Team member role updated.');
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['teams'] });
+    },
+    onError: (err) => setError(extractErrorMessage(err)),
+  });
   const removeMemberMutation = useMutation({
     mutationFn: ({ teamId, userId }) => teamsApi.removeMember(teamId, userId),
     onSuccess: () => {
@@ -132,9 +149,21 @@ export function TeamsPage() {
     mutationFn: ({ teamId, projectId }) => teamsApi.assignToProject(teamId, projectId),
     onSuccess: (res) => {
       setAssignProjectId('');
-      setSuccess(`Assigned team to project: ${res.added} added, ${res.skippedAlreadyMembers} already member(s).`);
+      setSuccess(`Assigned team to project: ${res.added} member(s) added, ${res.skippedAlreadyMembers} already member(s).`);
       setError('');
       queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['teams'] });
+    },
+    onError: (err) => setError(extractErrorMessage(err)),
+  });
+
+  const unassignProjectMutation = useMutation({
+    mutationFn: ({ teamId, projectId }) => teamsApi.unassignFromProject(teamId, projectId),
+    onSuccess: () => {
+      setSuccess('Team removed from project.');
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['teams'] });
     },
     onError: (err) => setError(extractErrorMessage(err)),
   });
@@ -152,6 +181,22 @@ export function TeamsPage() {
   const activeTeam = teamDetailQuery.data;
   const existingIds = new Set((activeTeam?.members || []).map((m) => m.userId));
   const availableUsers = (usersQuery.data?.content || []).filter((u) => !existingIds.has(u.id));
+  const availableDesignations = Array.from(
+    new Set(availableUsers.map((u) => (u.jobTitle || '').trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+  const filteredAvailableUsers = availableUsers.filter((u) => {
+    if (filterDesignation && (u.jobTitle || '').trim() !== filterDesignation) return false;
+    if (filterByRole && guessTeamRoleFromJobTitle(u.jobTitle) !== addMemberRole) return false;
+    return true;
+  });
+
+  const handleSelectMember = (userId) => {
+    setAddMemberUserId(userId);
+    const chosen = availableUsers.find((u) => String(u.id) === String(userId));
+    if (chosen && chosen.jobTitle) {
+      setAddMemberRole(guessTeamRoleFromJobTitle(chosen.jobTitle));
+    }
+  };
 
   return (
     <div>
@@ -170,80 +215,80 @@ export function TeamsPage() {
       <ErrorAlert message={error || teamsQuery.error?.message} />
       <SuccessAlert message={success} />
 
-      <div className="toolbar">
-        <input
-          className="input"
-          placeholder="Search teams..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </div>
-
       {teamsQuery.isLoading ? (
         <LoadingState label="Loading teams..." />
       ) : !teams.length ? (
         <div className="card">
           <EmptyState
             title="No teams yet"
-            description={canCreate ? 'Create a team like Backend Team or QA Team to group employees.' : 'You are not assigned to any team yet.'}
+            description={canCreate ? 'Create a team like Payments Squad or QA Team to group employees.' : 'You are not assigned to any team yet.'}
             action={canCreate && <button className="btn btn-primary" onClick={() => setShowCreate(true)}><Plus size={15} /> Create Team</button>}
           />
         </div>
       ) : (
-        <div className="two-col" style={{ gridTemplateColumns: 'minmax(260px, 0.9fr) minmax(0, 1.8fr)' }}>
-          {/* Team List */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {teams.map((t) => {
-              const selected = t.id === activeTeamId;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => { setSelectedTeamId(t.id); setError(''); setSuccess(''); }}
-                  style={{
-                    textAlign: 'left',
-                    padding: '16px 18px',
-                    borderRadius: 14,
-                    border: selected ? '1.5px solid var(--color-primary)' : '1px solid var(--color-border)',
-                    background: selected ? 'var(--color-primary-soft)' : 'var(--color-surface)',
-                    cursor: 'pointer',
-                    boxShadow: 'var(--shadow-xs)',
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--color-text)' }}>{t.name}</span>
-                    <span className="badge badge-primary">
-                      <Users size={12} /> {t.memberCount}
-                    </span>
-                  </div>
-                  {t.description && (
-                    <div style={{ fontSize: 12.5, color: 'var(--color-text-secondary)', marginTop: 4 }}>
-                      {t.description}
+        <div className="teams-layout">
+          {/* Left Panel: Team Roster */}
+          <div className="card teams-roster-card">
+            <div className="teams-roster-search">
+              <Search size={14} className="teams-search-icon" />
+              <input
+                className="input"
+                style={{ paddingLeft: 32, maxWidth: 'none', width: '100%' }}
+                placeholder="Search teams..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="teams-roster-list">
+              {teams.map((t) => {
+                const selected = t.id === activeTeamId;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`team-list-item ${selected ? 'active' : ''}`}
+                    onClick={() => { setSelectedTeamId(t.id); setError(''); setSuccess(''); }}
+                  >
+                    <div className="team-item-monogram">{getInitials(t.name)}</div>
+                    <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                        <span className="team-item-name">{t.name}</span>
+                        <span className="team-item-count">{t.memberCount}</span>
+                      </div>
+                      <div className="team-item-sub">
+                        Lead: {t.leadName || 'None'} · {t.projectCount ?? 0} project{t.projectCount === 1 ? '' : 's'}
+                      </div>
                     </div>
-                  )}
-                  <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 8 }}>
-                    Lead: <strong>{t.leadName || 'Not assigned'}</strong>
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Selected Team Details */}
-          <div className="card">
+          {/* Right Panel: Selected Team Workspace */}
+          <div className="card teams-workspace-card">
             {teamDetailQuery.isLoading || !activeTeam ? (
               <LoadingState label="Loading team details..." />
             ) : (
               <>
-                <div className="card-header" style={{ flexWrap: 'wrap' }}>
-                  <div>
-                    <h2 className="card-title">{activeTeam.name}</h2>
-                    <p className="card-subtitle">
-                      Lead: <strong>{activeTeam.leadName || 'Not assigned'}</strong> · {activeTeam.memberCount} member(s)
-                    </p>
+                <div className="teams-workspace-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
+                    <div className="team-hero-monogram">{getInitials(activeTeam.name)}</div>
+                    <div style={{ minWidth: 0 }}>
+                      <h2 className="teams-workspace-title">{activeTeam.name}</h2>
+                      {activeTeam.description && (
+                        <p className="teams-workspace-desc">{activeTeam.description}</p>
+                      )}
+                      <div className="teams-kpi-row">
+                        <span className="badge badge-primary"><Users size={11} /> {activeTeam.memberCount} members</span>
+                        <span className="badge badge-info"><FolderKanban size={11} /> {activeTeam.assignedProjects?.length || 0} projects</span>
+                        <span className="badge badge-neutral">Lead: {activeTeam.leadName || 'Not assigned'}</span>
+                      </div>
+                    </div>
                   </div>
+
                   {(canEdit || canDelete) && (
-                    <div className="header-actions">
+                    <div className="header-actions" style={{ flexShrink: 0 }}>
                       {canEdit && (
                         <button
                           className="btn btn-secondary btn-sm"
@@ -269,118 +314,321 @@ export function TeamsPage() {
                   )}
                 </div>
 
+                {/* Clean 3-Tab Switcher */}
+                <div className="teams-tabs">
+                  <button
+                    type="button"
+                    className={`teams-tab ${activeTab === 'members' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('members')}
+                  >
+                    <Users size={15} /> Members ({activeTeam.memberCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={`teams-tab ${activeTab === 'hierarchy' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('hierarchy')}
+                  >
+                    <GitFork size={15} /> Hierarchy
+                  </button>
+                  <button
+                    type="button"
+                    className={`teams-tab ${activeTab === 'projects' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('projects')}
+                  >
+                    <FolderKanban size={15} /> Projects ({activeTeam.assignedProjects?.length || 0})
+                  </button>
+                </div>
+
                 <div className="card-body">
-                  {activeTeam.description && (
-                    <p style={{ color: 'var(--color-text-secondary)', marginBottom: 18 }}>{activeTeam.description}</p>
-                  )}
+                  {/* TAB 1: MEMBERS */}
+                  {activeTab === 'members' && (
+                    <>
+                      {isAdmin && (
+                        <form
+                          className="teams-inline-form"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!addMemberUserId) return;
+                            addMemberMutation.mutate({
+                              teamId: activeTeam.id,
+                              userId: Number(addMemberUserId),
+                              teamRole: addMemberRole,
+                            });
+                          }}
+                        >
+                          <div style={{ flex: 1.05, minWidth: 165 }}>
+                            <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Filter Designation</label>
+                            <Select
+                              className="select"
+                              value={filterDesignation}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setFilterDesignation(val);
+                                setAddMemberUserId('');
+                                if (val) setAddMemberRole(guessTeamRoleFromJobTitle(val));
+                              }}
+                            >
+                              <option value="">All Designations ({availableUsers.length})</option>
+                              {availableDesignations.map((d) => (
+                                <option key={d} value={d}>{d}</option>
+                              ))}
+                            </Select>
+                          </div>
+                          <div style={{ flex: 1.5, minWidth: 220 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 8 }}>
+                              <label className="form-label" style={{ margin: 0 }}>Add Member</label>
+                              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--color-text-muted)', cursor: 'pointer' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={filterByRole}
+                                  style={{ accentColor: 'var(--color-primary)' }}
+                                  onChange={(e) => {
+                                    setFilterByRole(e.target.checked);
+                                    setAddMemberUserId('');
+                                  }}
+                                />
+                                Only {ROLE_META[addMemberRole]?.label}
+                              </label>
+                            </div>
+                            <Select className="select" value={addMemberUserId} onChange={(e) => handleSelectMember(e.target.value)}>
+                              <option value="">
+                                {filterDesignation || filterByRole
+                                  ? `Select employee (${filteredAvailableUsers.length})...`
+                                  : 'Select or search employee...'}
+                              </option>
+                              {filteredAvailableUsers.map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.fullName}{u.jobTitle ? ` — ${u.jobTitle}` : ` (${u.email})`}
+                                </option>
+                              ))}
+                            </Select>
+                          </div>
+                          <div style={{ flex: 1, minWidth: 155 }}>
+                            <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Team Role</label>
+                            <Select
+                              className="select"
+                              value={addMemberRole}
+                              onChange={(e) => {
+                                setAddMemberRole(e.target.value);
+                                if (filterByRole) setAddMemberUserId('');
+                              }}
+                            >
+                              {TEAM_ROLES.map((r) => (
+                                <option key={r.value} value={r.value}>{r.label}</option>
+                              ))}
+                            </Select>
+                          </div>
+                          <button type="submit" className="btn btn-primary" disabled={!addMemberUserId || addMemberMutation.isPending}>
+                            <UserPlus size={15} /> Add Member
+                          </button>
+                        </form>
+                      )}
 
-                  {/* Assign Entire Team to a Project */}
-                  {canAssignProject && activeTeam.members?.length > 0 && (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: 10,
-                        alignItems: 'flex-end',
-                        padding: 14,
-                        borderRadius: 10,
-                        background: 'var(--color-primary-soft)',
-                        border: '1px solid var(--color-primary-border)',
-                        marginBottom: 18,
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>
-                          Assign Entire Team to a Project
-                        </label>
-                        <select className="select" value={assignProjectId} onChange={(e) => setAssignProjectId(e.target.value)}>
-                          <option value="">Select project...</option>
-                          {(projectsQuery.data || []).map((p) => (
-                            <option key={p.id} value={p.id}>{p.name} ({p.projectCode})</option>
-                          ))}
-                        </select>
+                      <div className="table-wrapper">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>Member</th>
+                              <th>Team Role</th>
+                              <th>Joined</th>
+                              {isAdmin && <th style={{ textAlign: 'right' }}>Action</th>}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(activeTeam.members || []).map((m) => (
+                              <tr key={m.id}>
+                                <td>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                                    <div className="avatar" style={{ width: 32, height: 32, fontSize: 11 }}>
+                                      {getInitials(m.fullName)}
+                                    </div>
+                                    <div style={{ minWidth: 0 }}>
+                                      <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                        {m.fullName}
+                                        {activeTeam.leadId === m.userId && (
+                                          <span className="badge badge-warning" style={{ fontSize: 10 }}>Lead</span>
+                                        )}
+                                      </div>
+                                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                                        {m.jobTitle ? `${m.jobTitle} · ` : ''}{m.email}
+                                      </div>
+                                    </div>
+                                  </div>
+                                </td>
+                                <td style={{ minWidth: 170 }}>
+                                  {isAdmin ? (
+                                    <Select
+                                      className="select"
+                                      style={{ fontSize: 12.5 }}
+                                      value={m.teamRole || 'DEVELOPER'}
+                                      disabled={updateRoleMutation.isPending}
+                                      onChange={(e) =>
+                                        updateRoleMutation.mutate({
+                                          teamId: activeTeam.id,
+                                          userId: m.userId,
+                                          teamRole: e.target.value,
+                                        })
+                                      }
+                                    >
+                                      {TEAM_ROLES.map((r) => (
+                                        <option key={r.value} value={r.value}>{r.label}</option>
+                                      ))}
+                                    </Select>
+                                  ) : (
+                                    <span
+                                      className="badge"
+                                      style={{
+                                        background: (ROLE_META[m.teamRole] || ROLE_META.DEVELOPER).bg,
+                                        color: (ROLE_META[m.teamRole] || ROLE_META.DEVELOPER).color,
+                                      }}
+                                    >
+                                      {(ROLE_META[m.teamRole] || ROLE_META.DEVELOPER).label}
+                                    </span>
+                                  )}
+                                </td>
+                                <td style={{ fontSize: 13, color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>
+                                  {formatDate(m.joinedAt)}
+                                </td>
+                                {isAdmin && (
+                                  <td style={{ textAlign: 'right' }}>
+                                    <button
+                                      className="btn btn-danger btn-sm"
+                                      onClick={() => setConfirmRemoveMember({ teamId: activeTeam.id, userId: m.userId, name: m.fullName })}
+                                    >
+                                      Remove
+                                    </button>
+                                  </td>
+                                )}
+                              </tr>
+                            ))}
+                            {!activeTeam.members?.length && (
+                              <tr>
+                                <td colSpan={isAdmin ? 4 : 3} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 32 }}>
+                                  No members in this team yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
                       </div>
-                      <button
-                        className="btn btn-primary"
-                        disabled={!assignProjectId || assignProjectMutation.isPending}
-                        onClick={() => assignProjectMutation.mutate({ teamId: activeTeam.id, projectId: Number(assignProjectId) })}
-                      >
-                        <FolderPlus size={15} /> {assignProjectMutation.isPending ? 'Adding...' : 'Add Team to Project'}
-                      </button>
-                    </div>
+                    </>
                   )}
 
-                  {/* Admin: Add single user to team */}
-                  {isAdmin && (
-                    <form
-                      style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', marginBottom: 18 }}
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!addMemberUserId) return;
-                        addMemberMutation.mutate({ teamId: activeTeam.id, userId: Number(addMemberUserId) });
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: 220 }}>
-                        <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>Add Member</label>
-                        <select className="select" value={addMemberUserId} onChange={(e) => setAddMemberUserId(e.target.value)}>
-                          <option value="">Select an active user...</option>
-                          {availableUsers.map((u) => (
-                            <option key={u.id} value={u.id}>{u.fullName} ({u.email}) — {u.role}</option>
+                  {/* TAB 2: AGILE HIERARCHY */}
+                  {activeTab === 'hierarchy' && (
+                    !activeTeam.members?.length ? (
+                      <EmptyState title="No members yet" description="Add members in the Members tab to visualize the team hierarchy." />
+                    ) : (
+                      <div className="hierarchy-canvas">
+                        {[
+                          { title: 'Management', roles: ['MANAGER'] },
+                          { title: 'Product & Scrum', roles: ['PRODUCT_OWNER', 'SCRUM_MASTER'] },
+                          { title: 'Leadership', roles: ['TEAM_LEAD'] },
+                          { title: 'Delivery & QA', roles: ['DEVELOPER', 'DESIGNER', 'TESTER'] },
+                        ]
+                          .map((tier) => ({
+                            ...tier,
+                            group: activeTeam.members.filter((m) => tier.roles.includes(m.teamRole || 'DEVELOPER')),
+                          }))
+                          .filter((tier) => tier.group.length > 0)
+                          .map((tier, idx) => (
+                            <div key={tier.title} className="hierarchy-tier-wrap">
+                              {idx > 0 && <div className="hierarchy-connector" aria-hidden="true" />}
+                              <div className="hierarchy-tier-label">{tier.title}</div>
+                              <div className="hierarchy-tier-row">
+                                {tier.group.map((m) => {
+                                  const meta = ROLE_META[m.teamRole] || ROLE_META.DEVELOPER;
+                                  return (
+                                    <div key={m.id} className="hierarchy-node" title={m.jobTitle || meta.label}>
+                                      <div className="hierarchy-avatar" style={{ background: meta.bg, color: meta.color, borderColor: `${meta.color}33` }}>
+                                        {getInitials(m.fullName)}
+                                      </div>
+                                      <div className="hierarchy-node-info">
+                                        <div className="hierarchy-node-name">{m.fullName}</div>
+                                        <span className="hierarchy-role-pill" style={{ background: meta.bg, color: meta.color }}>
+                                          {meta.label}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           ))}
-                        </select>
                       </div>
-                      <button type="submit" className="btn btn-secondary" disabled={!addMemberUserId || addMemberMutation.isPending}>
-                        <UserPlus size={15} /> Add
-                      </button>
-                    </form>
+                    )
                   )}
 
-                  <div className="table-wrapper">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Member</th>
-                          <th>Role</th>
-                          <th>Joined</th>
-                          {isAdmin && <th>Action</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {(activeTeam.members || []).map((m) => (
-                          <tr key={m.id}>
-                            <td>
-                              <div style={{ fontWeight: 600 }}>
-                                {m.fullName}
-                                {activeTeam.leadId === m.userId && (
-                                  <span className="badge badge-warning" style={{ marginLeft: 8 }}>Lead</span>
+                  {/* TAB 3: ASSIGNED PROJECTS */}
+                  {activeTab === 'projects' && (
+                    <>
+                      {canAssignProject && (
+                        <div className="teams-inline-form warm">
+                          <div style={{ flex: 1, minWidth: 240 }}>
+                            <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>
+                              Assign Team to a Project
+                            </label>
+                            <Select className="select" value={assignProjectId} onChange={(e) => setAssignProjectId(e.target.value)}>
+                              <option value="">Select project...</option>
+                              {(projectsQuery.data?.content || [])
+                                .filter((p) => !(activeTeam.assignedProjects || []).some((ap) => ap.projectId === p.id))
+                                .map((p) => (
+                                  <option key={p.id} value={p.id}>{p.name} ({p.projectCode})</option>
+                                ))}
+                            </Select>
+                          </div>
+                          <button
+                            className="btn btn-primary"
+                            disabled={!assignProjectId || assignProjectMutation.isPending}
+                            onClick={() => assignProjectMutation.mutate({ teamId: activeTeam.id, projectId: Number(assignProjectId) })}
+                          >
+                            <FolderPlus size={15} /> {assignProjectMutation.isPending ? 'Adding...' : 'Assign Project'}
+                          </button>
+                        </div>
+                      )}
+
+                      {!activeTeam.assignedProjects?.length ? (
+                        <EmptyState
+                          title="No projects assigned"
+                          description={canAssignProject ? 'Assign a project above to add this entire team automatically.' : 'No projects are assigned to this team yet.'}
+                        />
+                      ) : (
+                        <div className="teams-projects-grid">
+                          {activeTeam.assignedProjects.map((ap) => (
+                            <div key={ap.projectId} className="teams-project-card">
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                                <span className="badge badge-neutral">{ap.projectCode}</span>
+                                <ProjectStatusBadge status={ap.status} />
+                              </div>
+                              <Link
+                                to="/projects/$projectId"
+                                params={{ projectId: String(ap.projectId) }}
+                                className="teams-project-title"
+                              >
+                                {ap.projectName}
+                              </Link>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto', paddingTop: 10 }}>
+                                <span style={{ fontSize: 11.5, color: 'var(--color-text-muted)' }}>
+                                  Assigned {formatDate(ap.assignedAt)}
+                                </span>
+                                {canAssignProject && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    style={{ color: 'var(--color-danger)', padding: '4px 8px' }}
+                                    disabled={unassignProjectMutation.isPending}
+                                    onClick={() => unassignProjectMutation.mutate({ teamId: activeTeam.id, projectId: ap.projectId })}
+                                  >
+                                    <X size={13} /> Remove
+                                  </button>
                                 )}
                               </div>
-                              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{m.email}</div>
-                            </td>
-                            <td><RoleBadge role={m.systemRole} /></td>
-                            <td>{formatDate(m.joinedAt)}</td>
-                            {isAdmin && (
-                              <td>
-                                <button
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => setConfirmRemoveMember({ teamId: activeTeam.id, userId: m.userId, name: m.fullName })}
-                                >
-                                  Remove
-                                </button>
-                              </td>
-                            )}
-                          </tr>
-                        ))}
-                        {!activeTeam.members?.length && (
-                          <tr>
-                            <td colSpan={isAdmin ? 4 : 3} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 28 }}>
-                              No members in this team yet.
-                            </td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </>
             )}
@@ -432,12 +680,12 @@ export function TeamsPage() {
                 </div>
                 <div className="form-group">
                   <label className="form-label">Team Lead (optional)</label>
-                  <select className="select" value={createForm.leadId} onChange={(e) => setCreateForm({ ...createForm, leadId: e.target.value })}>
+                  <Select className="select" value={createForm.leadId} onChange={(e) => setCreateForm({ ...createForm, leadId: e.target.value })}>
                     <option value="">None</option>
                     {(usersQuery.data?.content || []).map((u) => (
-                      <option key={u.id} value={u.id}>{u.fullName} ({u.role})</option>
+                      <option key={u.id} value={u.id}>{u.fullName} — {u.jobTitle || u.role}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label">Select Initial Members ({createForm.memberIds.length})</label>
@@ -462,7 +710,9 @@ export function TeamsPage() {
                             <input type="checkbox" checked={checked} onChange={() => toggleCreateMember(u.id)} />
                             <span>
                               <strong style={{ fontSize: 13 }}>{u.fullName}</strong>{' '}
-                              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>({u.email})</span>
+                              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                                {u.jobTitle ? `— ${u.jobTitle}` : `(${u.email})`}
+                              </span>
                             </span>
                           </span>
                           <RoleBadge role={u.role} />
@@ -517,12 +767,12 @@ export function TeamsPage() {
                 </div>
                 <div className="form-group">
                   <label className="form-label">Team Lead</label>
-                  <select className="select" value={editForm.leadId} onChange={(e) => setEditForm({ ...editForm, leadId: e.target.value })}>
+                  <Select className="select" value={editForm.leadId} onChange={(e) => setEditForm({ ...editForm, leadId: e.target.value })}>
                     <option value="">None</option>
                     {(usersQuery.data?.content || []).map((u) => (
-                      <option key={u.id} value={u.id}>{u.fullName} ({u.role})</option>
+                      <option key={u.id} value={u.id}>{u.fullName} — {u.jobTitle || u.role}</option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               </div>
               <div className="modal-footer">

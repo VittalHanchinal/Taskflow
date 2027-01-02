@@ -40,17 +40,20 @@ public class TaskService {
     private final TaskActivityLogRepository activityRepository;
     private final ProjectServiceClient projectServiceClient;
     private final AuthServiceClient authServiceClient;
+    private final NotificationService notificationService;
 
     public TaskService(TaskRepository taskRepository,
             TaskCommentRepository commentRepository,
             TaskActivityLogRepository activityRepository,
             ProjectServiceClient projectServiceClient,
-            AuthServiceClient authServiceClient) {
+            AuthServiceClient authServiceClient,
+            NotificationService notificationService) {
         this.taskRepository = taskRepository;
         this.commentRepository = commentRepository;
         this.activityRepository = activityRepository;
         this.projectServiceClient = projectServiceClient;
         this.authServiceClient = authServiceClient;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -63,6 +66,20 @@ public class TaskService {
         if ("CANCELLED".equals(project.status()) || "COMPLETED".equals(project.status())) {
             throw new ApiException(HttpStatus.CONFLICT, "PROJECT_CLOSED",
                     "Cannot add tasks to a " + project.status() + " project");
+        }
+
+        // Optional parent task (1-level hierarchy: Parent Task -> Subtask, same
+        // project)
+        if (request.parentTaskId() != null) {
+            Task parent = findOrThrow(request.parentTaskId());
+            if (!parent.getProjectId().equals(project.projectId())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PARENT_TASK",
+                        "Subtask must belong to the same project as its parent task.");
+            }
+            if (parent.getParentTaskId() != null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "NESTED_SUBTASK_NOT_ALLOWED",
+                        "Subtasks cannot have nested sub-subtasks (keep 1 level: Task -> Subtask).");
+            }
         }
 
         // Optional assignee (null = Unassigned pool so project members can Pick/Claim
@@ -95,6 +112,7 @@ public class TaskService {
         Task task = new Task();
         task.setTaskKey(generateTempKey());
         task.setProjectId(project.projectId());
+        task.setParentTaskId(request.parentTaskId());
         task.setTitle(request.title().trim());
         task.setDescription(trimToNull(request.description()));
         task.setAssigneeId(assignee != null ? assignee.id() : null);
@@ -121,6 +139,12 @@ public class TaskService {
                 actor.userId());
 
         syncProjectSummarySafe(project.projectId());
+        if (assignee != null && !assignee.id().equals(actor.userId())) {
+            notificationService.notifySafe(
+                    assignee.id(), saved.getId(), "TASK_ASSIGNED",
+                    "New task assigned: " + saved.getTaskKey(),
+                    actor.fullName() + " assigned \"" + saved.getTitle() + "\" to you.");
+        }
 
         Map<Long, UserSummaryDto> users = new HashMap<>();
         if (assignee != null) {
@@ -144,14 +168,14 @@ public class TaskService {
         Collection<Long> allowedProjects = null;
         Long effectiveAssignee = assigneeId;
         Long visibleToUserId = null;
-        if (actor.isEmployee()) {
+        if (actor.isEmployee() && !actor.isTester()) {
             allowedProjects = projectServiceClient.getAccessibleProjectIds(actor.userId(), actor.role());
             if (assigneeId == null) {
                 visibleToUserId = actor.userId();
             } else if (!assigneeId.equals(actor.userId())) {
                 effectiveAssignee = actor.userId();
             }
-        } else if (actor.isProjectManager()) {
+        } else if (actor.isProjectManager() || actor.isTester()) {
             allowedProjects = projectServiceClient.getAccessibleProjectIds(actor.userId(), actor.role());
         }
 
@@ -188,6 +212,26 @@ public class TaskService {
 
         Map<Long, UserSummaryDto> users = fetchUsersSafe(taskUserIds(task));
         return toResponse(task, project.projectName(), users);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getSubtasks(Long parentTaskId, AuthPrincipal actor) {
+        Task parent = findOrThrow(parentTaskId);
+        ProjectAccessCheckDto project = fetchProjectAccessOrThrow(parent.getProjectId());
+        requireTaskReadAccess(parent, project, actor);
+
+        List<Task> subtasks = taskRepository.findByParentTaskIdOrderByIdAsc(parentTaskId);
+        if (subtasks.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> userIds = new HashSet<>();
+        for (Task s : subtasks) {
+            userIds.addAll(taskUserIds(s));
+        }
+        Map<Long, UserSummaryDto> users = fetchUsersSafe(userIds);
+        return subtasks.stream()
+                .map(s -> toResponse(s, project.projectName(), users))
+                .toList();
     }
 
     @Transactional
@@ -370,13 +414,14 @@ public class TaskService {
         boolean forward = (current == TaskStatus.TODO && target == TaskStatus.IN_PROGRESS)
                 || (current == TaskStatus.IN_PROGRESS && target == TaskStatus.IN_REVIEW);
         boolean backward = (current == TaskStatus.IN_PROGRESS && target == TaskStatus.TODO)
-                || (current == TaskStatus.IN_REVIEW && target == TaskStatus.IN_PROGRESS);
+                || (current == TaskStatus.IN_REVIEW && target == TaskStatus.IN_PROGRESS)
+                || (current == TaskStatus.QA_TESTING && target == TaskStatus.IN_PROGRESS);
         boolean reopen = current == TaskStatus.COMPLETED && target == TaskStatus.IN_PROGRESS;
 
         if (!forward && !backward && !reopen) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
                     "Invalid status transition from " + current + " to " + target +
-                            ". Allowed: TODO <-> IN_PROGRESS <-> IN_REVIEW -> COMPLETED (and COMPLETED -> IN_PROGRESS to reopen).");
+                            ". Allowed: TODO <-> IN_PROGRESS -> IN_REVIEW (Code Review) -> QA_TESTING -> COMPLETED.");
         }
 
         if (forward && !isAssignee) {
@@ -391,10 +436,11 @@ public class TaskService {
             throw new ApiException(HttpStatus.FORBIDDEN, "ASSIGNEE_ONLY",
                     "Only the assigned user or Admin can move this task back to TODO.");
         }
-        if (current == TaskStatus.IN_REVIEW && target == TaskStatus.IN_PROGRESS
+        if ((current == TaskStatus.IN_REVIEW || current == TaskStatus.QA_TESTING)
+                && target == TaskStatus.IN_PROGRESS
                 && !isAssignee && !isReviewer && !actor.hasPermission("TASK_REJECT") && !isAdmin) {
             throw new ApiException(HttpStatus.FORBIDDEN, "REVIEWER_OR_ASSIGNEE_ONLY",
-                    "Only the Assignee (Pull Back), assigned Reviewer, TASK_REJECT holder, or Admin can move this task back to IN_PROGRESS.");
+                    "Only the Assignee (Pull Back), assigned Reviewer, QA Tester, TASK_REJECT holder, or Admin can move this task back to IN_PROGRESS.");
         }
         if (reopen && !isReviewer && !actor.hasPermission("TASK_APPROVE") && !isAdmin) {
             throw new ApiException(HttpStatus.FORBIDDEN, "TASK_REOPEN_DENIED",
@@ -404,7 +450,7 @@ public class TaskService {
         task.setStatus(target);
         if (target == TaskStatus.IN_REVIEW) {
             task.setSubmittedAt(Instant.now());
-        } else if (backward && current == TaskStatus.IN_REVIEW) {
+        } else if (backward && (current == TaskStatus.IN_REVIEW || current == TaskStatus.QA_TESTING)) {
             task.setSubmittedAt(null);
         } else if (reopen) {
             task.setCompletedAt(null);
@@ -429,6 +475,13 @@ public class TaskService {
         }
         logActivity(saved, activityType, "status", current.name(), target.name(), trimToNull(request.note()),
                 actor.userId());
+        if (target == TaskStatus.IN_REVIEW && task.getReviewerId() != null
+                && !task.getReviewerId().equals(actor.userId())) {
+            notificationService.notifySafe(
+                    task.getReviewerId(), saved.getId(), "CODE_REVIEW_READY",
+                    "Code review requested: " + saved.getTaskKey(),
+                    actor.fullName() + " submitted \"" + saved.getTitle() + "\" for Code Review.");
+        }
         syncProjectSummarySafe(project.projectId());
 
         Map<Long, UserSummaryDto> users = fetchUsersSafe(taskUserIds(saved));
@@ -450,9 +503,26 @@ public class TaskService {
                     "Only the assigned Reviewer, a user with TASK_APPROVE, or Admin fallback can approve this task.");
         }
 
-        if (task.getStatus() != TaskStatus.IN_REVIEW) {
+        if (task.getStatus() == TaskStatus.IN_REVIEW) {
+            task.setStatus(TaskStatus.QA_TESTING);
+            task.setUpdatedBy(actor.userId());
+            Task saved = taskRepository.save(task);
+            logActivity(saved, "CODE_REVIEW_PASSED", "status",
+                    TaskStatus.IN_REVIEW.name(), TaskStatus.QA_TESTING.name(),
+                    "Code review passed — moved to QA Testing", actor.userId());
+            notificationService.notifySafe(
+                    saved.getAssigneeId(), saved.getId(), "CODE_REVIEW_PASSED",
+                    "Code review passed: " + saved.getTaskKey(),
+                    actor.fullName() + " approved \"" + saved.getTitle() + "\" -> moved to QA Testing.");
+            syncProjectSummarySafe(project.projectId());
+            Map<Long, UserSummaryDto> users = fetchUsersSafe(taskUserIds(saved));
+            return toResponse(saved, project.projectName(), users);
+        }
+
+        if (task.getStatus() != TaskStatus.QA_TESTING) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
-                    "Only tasks in IN_REVIEW status can be approved. Current status: " + task.getStatus());
+                    "Only tasks in Code Review (IN_REVIEW) or QA Testing (QA_TESTING) can be approved. Current status: "
+                            + task.getStatus());
         }
 
         task.setStatus(TaskStatus.COMPLETED);
@@ -462,8 +532,12 @@ public class TaskService {
         task.setUpdatedBy(actor.userId());
         Task saved = taskRepository.save(task);
 
-        logActivity(saved, "TASK_APPROVED", "status", TaskStatus.IN_REVIEW.name(), TaskStatus.COMPLETED.name(),
-                "Approved and marked completed", actor.userId());
+        logActivity(saved, "TASK_APPROVED", "status", TaskStatus.QA_TESTING.name(), TaskStatus.COMPLETED.name(),
+                "QA passed and marked completed", actor.userId());
+        notificationService.notifySafe(
+                saved.getAssigneeId(), saved.getId(), "QA_PASSED",
+                "QA passed: " + saved.getTaskKey(),
+                actor.fullName() + " passed QA on \"" + saved.getTitle() + "\" -> Completed!");
         syncProjectSummarySafe(project.projectId());
 
         Map<Long, UserSummaryDto> users = fetchUsersSafe(taskUserIds(saved));
@@ -485,9 +559,10 @@ public class TaskService {
                     "Only the assigned Reviewer, a user with TASK_REJECT, or Admin fallback can reject this task.");
         }
 
-        if (task.getStatus() != TaskStatus.IN_REVIEW) {
+        TaskStatus prevStatus = task.getStatus();
+        if (prevStatus != TaskStatus.IN_REVIEW && prevStatus != TaskStatus.QA_TESTING) {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
-                    "Only tasks in IN_REVIEW status can be rejected. Current status: " + task.getStatus());
+                    "Only tasks in Code Review (IN_REVIEW) or QA Testing (QA_TESTING) can be rejected. Current status: " + prevStatus);
         }
 
         String reason = request.reason().trim();
@@ -498,13 +573,18 @@ public class TaskService {
 
         task.setStatus(TaskStatus.IN_PROGRESS);
         task.setLastRejectionReason(reason);
+        task.setSubmittedAt(null);
         task.setUpdatedBy(actor.userId());
         Task saved = taskRepository.save(task);
 
-        logActivity(saved, "TASK_REJECTED", "status", TaskStatus.IN_REVIEW.name(), TaskStatus.IN_PROGRESS.name(),
+        String activityType = prevStatus == TaskStatus.QA_TESTING ? "QA_REJECTED" : "CODE_REVIEW_REJECTED";
+        logActivity(saved, activityType, "status", prevStatus.name(), TaskStatus.IN_PROGRESS.name(),
                 reason, actor.userId());
+        String notifTitle = (prevStatus == TaskStatus.QA_TESTING ? "QA failed: " : "Code review rejected: ")
+                + saved.getTaskKey();
+        String notifMsg = actor.fullName() + " sent back \"" + saved.getTitle() + "\": " + reason;
+        notificationService.notifySafe(saved.getAssigneeId(), saved.getId(), activityType, notifTitle, notifMsg);
         syncProjectSummarySafe(project.projectId());
-
         Map<Long, UserSummaryDto> users = fetchUsersSafe(taskUserIds(saved));
         return toResponse(saved, project.projectName(), users);
     }
@@ -559,6 +639,13 @@ public class TaskService {
         logActivity(task, "COMMENT_ADDED", null, null, null,
                 content.length() > 140 ? content.substring(0, 140) + "..." : content,
                 actor.userId());
+        Long targetUserId = actor.userId().equals(task.getAssigneeId()) ? task.getReviewerId() : task.getAssigneeId();
+        if (targetUserId != null && !targetUserId.equals(actor.userId())) {
+            notificationService.notifySafe(
+                    targetUserId, task.getId(), "COMMENT_ADDED",
+                    "New comment on " + task.getTaskKey(),
+                    actor.fullName() + ": " + (content.length() > 100 ? content.substring(0, 97) + "..." : content));
+        }
 
         return new TaskCommentResponse(
                 saved.getId(), taskId, actor.userId(),
@@ -747,7 +834,10 @@ public class TaskService {
                 t.isOverdueNow() || t.isOverdue(),
                 t.getOverdueDetectedAt(),
                 t.getCreatedAt(),
-                t.getUpdatedAt());
+                t.getUpdatedAt(),
+                t.getParentTaskId(),
+                taskRepository.countByParentTaskId(t.getId()),
+                t.getSprintId());
     }
 
     private String generateTempKey() {

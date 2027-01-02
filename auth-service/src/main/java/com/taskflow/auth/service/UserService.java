@@ -1,11 +1,13 @@
 package com.taskflow.auth.service;
 
 import com.taskflow.auth.dto.*;
+import com.taskflow.auth.entity.ActionTokenPurpose;
 import com.taskflow.auth.entity.Role;
 import com.taskflow.auth.entity.User;
 import com.taskflow.auth.exception.ApiException;
 import com.taskflow.auth.mapper.UserMapper;
 import com.taskflow.auth.repository.RefreshTokenRepository;
+import com.taskflow.auth.repository.UserActionTokenRepository;
 import com.taskflow.auth.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -19,21 +21,30 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 public class UserService {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("id", "firstName", "lastName", "email", "role", "createdAt", "active");
+    private static final Pattern PASSWORD_COMPLEXITY = Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,72}$");
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final UserActionTokenRepository actionTokenRepository;
+    private final AccountTokenService accountTokenService;
     private final PasswordEncoder passwordEncoder;
 
     public UserService(UserRepository userRepository,
                        RefreshTokenRepository refreshTokenRepository,
+                       UserActionTokenRepository actionTokenRepository,
+                       AccountTokenService accountTokenService,
                        PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.actionTokenRepository = actionTokenRepository;
+        this.accountTokenService = accountTokenService;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -45,12 +56,19 @@ public class UserService {
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by(direction, safeSort));
 
         Page<User> result = userRepository.searchUsers(role, active, search == null ? null : search.trim(), pageable);
-        return PageResponse.from(result.map(UserMapper::toResponse));
+        List<Long> userIds = result.getContent().stream().map(User::getId).toList();
+        Set<Long> pendingIds = userIds.isEmpty()
+                ? Set.of()
+                : actionTokenRepository.findUserIdsWithUnusedToken(userIds, ActionTokenPurpose.ACTIVATE_ACCOUNT);
+        return PageResponse.from(result.map(u -> UserMapper.toResponse(u, !u.isActive() && pendingIds.contains(u.getId()))));
     }
 
     @Transactional(readOnly = true)
     public UserResponse getUserById(Long id) {
-        return UserMapper.toResponse(findOrThrow(id));
+        User user = findOrThrow(id);
+        boolean pending = !user.isActive()
+                && actionTokenRepository.existsUnusedByUserIdAndPurpose(id, ActionTokenPurpose.ACTIVATE_ACCOUNT);
+        return UserMapper.toResponse(user, pending);
     }
 
     @Transactional
@@ -60,16 +78,40 @@ public class UserService {
             throw new ApiException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "A user with this email already exists");
         }
 
+        boolean sendInvite = request.password() == null || request.password().isBlank();
+        if (!sendInvite && !PASSWORD_COMPLEXITY.matcher(request.password()).matches()) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "WEAK_PASSWORD",
+                    "Password must be 8-72 chars and contain uppercase, lowercase, number, and special character");
+        }
+
         User user = new User();
         user.setFirstName(request.firstName().trim());
         user.setLastName(request.lastName().trim());
         user.setEmail(normalizedEmail);
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
+        String rawPassword = sendInvite ? ("Inv!" + UUID.randomUUID() + "Aa1") : request.password();
+        user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setRole(request.role());
         user.setJobTitle(trimToNull(request.jobTitle()));
         user.setPhone(trimToNull(request.phone()));
-        user.setActive(true);
-        return UserMapper.toResponse(userRepository.save(user));
+        user.setActive(!sendInvite);
+        User saved = userRepository.save(user);
+
+        if (sendInvite) {
+            accountTokenService.issueActivationInvite(saved);
+        }
+        return UserMapper.toResponse(saved, sendInvite);
+    }
+
+    @Transactional
+    public UserResponse resendInvite(Long id) {
+        User user = findOrThrow(id);
+        if (user.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ALREADY_ACTIVE", "This user account is already active.");
+        }
+        accountTokenService.issueActivationInvite(user);
+        return UserMapper.toResponse(user, true);
     }
 
     @Transactional
@@ -83,18 +125,6 @@ public class UserService {
             user.incrementTokenVersion();
             refreshTokenRepository.revokeAllForUser(user.getId(), Instant.now());
         }
-        return UserMapper.toResponse(userRepository.save(user));
-    }
-
-    @Transactional
-    public UserResponse updateRole(Long id, Role newRole, Long actorId) {
-        User user = findOrThrow(id);
-        if (user.getId().equals(actorId) && newRole != Role.ADMIN) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "SELF_DEMOTION_BLOCKED", "You cannot remove your own ADMIN role");
-        }
-        user.setRole(newRole);
-        user.incrementTokenVersion();
-        refreshTokenRepository.revokeAllForUser(user.getId(), Instant.now());
         return UserMapper.toResponse(userRepository.save(user));
     }
 

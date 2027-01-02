@@ -24,5 +24,6 @@ public record ProjectResponse(
         Long createdBy,
         Long updatedBy,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        long teamCount
 ) {}

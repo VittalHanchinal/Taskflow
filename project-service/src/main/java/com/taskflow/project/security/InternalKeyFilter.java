@@ -24,7 +24,7 @@ public class InternalKeyFilter extends OncePerRequestFilter {
     private final ObjectMapper objectMapper;
 
     public InternalKeyFilter(@Value("${taskflow.internal.service-key}") String expectedKey,
-                             ObjectMapper objectMapper) {
+            ObjectMapper objectMapper) {
         if (expectedKey == null || expectedKey.isBlank()) {
             throw new IllegalStateException("INTERNAL_SERVICE_KEY environment variable must be configured.");
         }
@@ -39,8 +39,8 @@ public class InternalKeyFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
+            HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
         String providedKey = request.getHeader(INTERNAL_KEY_HEADER);
         boolean valid = providedKey != null
                 && MessageDigest.isEqual(expectedKeyBytes, providedKey.getBytes(StandardCharsets.UTF_8));
@@ -49,8 +49,8 @@ public class InternalKeyFilter extends OncePerRequestFilter {
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             objectMapper.writeValue(
                     response.getWriter(),
-                    ApiResponse.error("INVALID_INTERNAL_KEY", "Access to internal endpoint denied", request.getRequestURI())
-            );
+                    ApiResponse.error("INVALID_INTERNAL_KEY", "Access to internal endpoint denied",
+                            request.getRequestURI()));
             return;
         }
         filterChain.doFilter(request, response);

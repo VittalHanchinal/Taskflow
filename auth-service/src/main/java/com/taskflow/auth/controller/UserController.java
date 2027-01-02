@@ -45,8 +45,20 @@ public class UserController {
     @PostMapping
     @PreAuthorize("@perm.has('USER_MANAGE')")
     public ResponseEntity<ApiResponse<UserResponse>> createUser(@Valid @RequestBody AdminCreateUserRequest request) {
+        UserResponse created = userService.createUser(request);
+        String msg = created.pendingActivation()
+                ? "User invited successfully. Activation email sent."
+                : "User created successfully";
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("User created successfully", userService.createUser(request)));
+                .body(ApiResponse.ok(msg, created));
+    }
+
+    @PostMapping("/{id}/resend-invite")
+    @PreAuthorize("@perm.has('USER_MANAGE')")
+    public ResponseEntity<ApiResponse<UserResponse>> resendInvite(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Activation invite resent successfully.",
+                userService.resendInvite(id)));
     }
 
     @PatchMapping("/{id}/status")
@@ -58,18 +70,6 @@ public class UserController {
         UserResponse updated = userService.updateStatus(id, request.active(), principal.userId());
         String msg = request.active() ? "User activated" : "User deactivated";
         return ResponseEntity.ok(ApiResponse.ok(msg, updated));
-    }
-
-    @PatchMapping("/{id}/role")
-    @PreAuthorize("@perm.has('USER_MANAGE')")
-    public ResponseEntity<ApiResponse<UserResponse>> updateRole(
-            @PathVariable Long id,
-            @Valid @RequestBody UpdateUserRoleRequest request,
-            @AuthenticationPrincipal AuthPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                "User role updated",
-                userService.updateRole(id, request.role(), principal.userId())
-        ));
     }
 
     @GetMapping("/stats")

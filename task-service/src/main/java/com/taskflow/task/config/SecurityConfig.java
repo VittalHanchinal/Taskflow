@@ -2,6 +2,7 @@ package com.taskflow.task.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskflow.task.dto.ApiResponse;
+import com.taskflow.task.security.GatewaySecretFilter;
 import com.taskflow.task.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +21,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   GatewaySecretFilter gatewaySecretFilter,
                                                    JwtAuthenticationFilter jwtAuthenticationFilter,
                                                    ObjectMapper objectMapper) throws Exception {
         return http
@@ -43,6 +45,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .anyRequest().authenticated()
                 )
+                .addFilterBefore(gatewaySecretFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

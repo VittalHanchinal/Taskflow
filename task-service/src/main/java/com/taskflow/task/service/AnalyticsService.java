@@ -56,7 +56,8 @@ public class AnalyticsService {
         long total = taskRepository.countByProjectId(projectId);
         long todo = taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.TODO);
         long inProgress = taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.IN_PROGRESS);
-        long inReview = taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.IN_REVIEW);
+        long inReview = taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.IN_REVIEW)
+                + taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.QA_TESTING);
         long completed = taskRepository.countByProjectIdAndStatus(projectId, TaskStatus.COMPLETED);
         long overdue = taskRepository.countOverdueByProjectId(projectId, LocalDate.now());
 
@@ -99,7 +100,7 @@ public class AnalyticsService {
         long total = tasks.size();
         long pending = tasks.stream().filter(t -> t.getStatus() == TaskStatus.TODO).count();
         long inProgress = tasks.stream().filter(t -> t.getStatus() == TaskStatus.IN_PROGRESS).count();
-        long inReview = tasks.stream().filter(t -> t.getStatus() == TaskStatus.IN_REVIEW).count();
+        long inReview = tasks.stream().filter(t -> t.getStatus() == TaskStatus.IN_REVIEW || t.getStatus() == TaskStatus.QA_TESTING).count();
         long completed = tasks.stream().filter(t -> t.getStatus() == TaskStatus.COMPLETED).count();
         long overdue = tasks.stream().filter(t -> t.getStatus() != TaskStatus.COMPLETED && t.getDueDate().isBefore(today)).count();
         long highActive = tasks.stream().filter(t -> t.getStatus() != TaskStatus.COMPLETED && t.getPriority() == TaskPriority.HIGH).count();
@@ -122,7 +123,7 @@ public class AnalyticsService {
         long total = tasks.size();
         long pending = tasks.stream().filter(t -> t.getStatus() == TaskStatus.TODO).count();
         long inProgress = tasks.stream().filter(t -> t.getStatus() == TaskStatus.IN_PROGRESS).count();
-        long inReview = tasks.stream().filter(t -> t.getStatus() == TaskStatus.IN_REVIEW).count();
+        long inReview = tasks.stream().filter(t -> t.getStatus() == TaskStatus.IN_REVIEW || t.getStatus() == TaskStatus.QA_TESTING).count();
         long completed = tasks.stream().filter(t -> t.getStatus() == TaskStatus.COMPLETED).count();
         long overdue = tasks.stream().filter(t -> t.getStatus() != TaskStatus.COMPLETED && t.getDueDate().isBefore(today)).count();
 

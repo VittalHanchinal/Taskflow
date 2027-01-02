@@ -15,4 +15,6 @@ public interface TeamMemberRepository extends JpaRepository<TeamMember, Long> {
     boolean existsByTeamIdAndUserId(Long teamId, Long userId);
 
     long countByTeamId(Long teamId);
+
+    boolean existsByUserId(Long userId);
 }

@@ -7,6 +7,7 @@ import { router } from './router/router';
 
 import './styles/theme.css';
 import './styles/components.css';
+import './styles/luxury.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

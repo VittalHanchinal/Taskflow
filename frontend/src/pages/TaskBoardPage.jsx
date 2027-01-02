@@ -1,25 +1,27 @@
+import { Select } from '../components/CustomSelect';
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calendar, Eye, KanbanSquare, List, Plus, Search, User, X } from 'lucide-react';
+import { Calendar, Eye, KanbanSquare, List, Plus, Search, X } from 'lucide-react';
 import { projectsApi, tasksApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
 import { PriorityBadge, TaskStatusBadge } from '../components/Badges';
 import { ErrorAlert, LoadingState, Pagination } from '../components/UI';
-import { formatDate } from '../utils/format';
+import { formatDate, getInitials } from '../utils/format';
 
 const COLUMNS = [
   { key: 'TODO', label: 'To Do', dot: '#64748b' },
-  { key: 'IN_PROGRESS', label: 'In Progress', dot: '#2563eb' },
-  { key: 'IN_REVIEW', label: 'In Review', dot: '#d97706' },
+  { key: 'IN_PROGRESS', label: 'In Progress', dot: '#ea580c' },
+  { key: 'IN_REVIEW', label: 'Code Review', dot: '#f59e0b' },
+  { key: 'QA_TESTING', label: 'QA Testing', dot: '#2563eb' },
   { key: 'COMPLETED', label: 'Completed', dot: '#059669' },
 ];
 
 export function TaskBoardPage() {
   const { projectId: routeProjectId } = useParams({ strict: false });
   const urlSearch = useSearch({ strict: false });
-  const { user, hasPermission, hasFeature } = useAuth();
+  const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
 
   const canCreate = hasPermission('TASK_CREATE');
@@ -27,7 +29,7 @@ export function TaskBoardPage() {
   const canApprovePerm = hasPermission('TASK_APPROVE');
   const canRejectPerm = hasPermission('TASK_REJECT');
   const isAdmin = user?.role === 'ADMIN';
-  const dragEnabled = hasFeature('KANBAN_DRAG_DROP');
+  const dragEnabled = true;
 
   const isAssigneeOf = (t) => t.assigneeId != null && t.assigneeId === user?.id;
   const isReviewerOf = (t) => t.reviewerId != null && t.reviewerId === user?.id;
@@ -39,7 +41,7 @@ export function TaskBoardPage() {
   const canMoveCard = (t) => {
     if (t.assigneeId == null) return false;
     if (t.status === 'COMPLETED') return canApproveTask(t);
-    if (t.status === 'IN_REVIEW') return isAssigneeOf(t) || canReviewTask(t);
+    if (t.status === 'IN_REVIEW' || t.status === 'QA_TESTING') return isAssigneeOf(t) || canReviewTask(t);
     return isAssigneeOf(t) && canUpdateStatus;
   };
 
@@ -133,13 +135,13 @@ export function TaskBoardPage() {
       return;
     }
 
-    if (from === 'IN_REVIEW' && targetStatus === 'COMPLETED') {
+    if ((from === 'IN_REVIEW' && targetStatus === 'QA_TESTING') || (from === 'QA_TESTING' && targetStatus === 'COMPLETED')) {
       if (isAssigneeOf(task)) {
-        setActionError('You cannot approve your own task. Waiting for Reviewer: ' + task.reviewerName);
+        setActionError('You cannot approve your own task. Waiting for Reviewer/QA.');
         return;
       }
       if (!canApproveTask(task)) {
-        setActionError('Only the assigned Reviewer (' + task.reviewerName + '), a TASK_APPROVE holder, or Admin can approve this task.');
+        setActionError('Only a Reviewer / QA Tester / TASK_APPROVE holder or Admin can advance this task.');
         return;
       }
       approveMutation.mutate(task.id);
@@ -147,11 +149,16 @@ export function TaskBoardPage() {
     }
 
     if (targetStatus === 'COMPLETED') {
-      setActionError('Tasks must move through IN_REVIEW and be approved by the Reviewer before COMPLETED.');
+      setActionError('Tasks must pass Code Review and QA Testing before COMPLETED.');
       return;
     }
 
-    if (from === 'IN_REVIEW' && targetStatus === 'IN_PROGRESS') {
+    if (targetStatus === 'QA_TESTING') {
+      setActionError('Tasks must pass Code Review before moving to QA Testing.');
+      return;
+    }
+
+    if ((from === 'IN_REVIEW' || from === 'QA_TESTING') && targetStatus === 'IN_PROGRESS') {
       // Reviewer sending back requires a reason!
       if (canRejectTask(task)) {
         setRejectError('');
@@ -242,7 +249,7 @@ export function TaskBoardPage() {
             onChange={(e) => { setSearch(e.target.value); setPage(0); }}
           />
         </div>
-        <select
+        <Select
           className="select"
           value={projectId}
           onChange={(e) => { setProjectId(e.target.value); setPage(0); }}
@@ -251,8 +258,8 @@ export function TaskBoardPage() {
           {(projectsQuery.data || []).map((p) => (
             <option key={p.id} value={p.id}>{p.name}</option>
           ))}
-        </select>
-        <select
+        </Select>
+        <Select
           className="select"
           value={priority}
           onChange={(e) => { setPriority(e.target.value); setPage(0); }}
@@ -262,9 +269,9 @@ export function TaskBoardPage() {
           <option value="MEDIUM">MEDIUM</option>
           <option value="HIGH">HIGH</option>
           <option value="CRITICAL">CRITICAL</option>
-        </select>
+        </Select>
         {view === 'table' && (
-          <select
+          <Select
             className="select"
             value={status}
             onChange={(e) => { setStatus(e.target.value); setPage(0); }}
@@ -273,7 +280,7 @@ export function TaskBoardPage() {
             {COLUMNS.map((c) => (
               <option key={c.key} value={c.key}>{c.label}</option>
             ))}
-          </select>
+          </Select>
         )}
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 500, color: 'var(--color-text-secondary)', cursor: 'pointer', marginLeft: 'auto', whiteSpace: 'nowrap' }}>
           <input
@@ -312,8 +319,9 @@ export function TaskBoardPage() {
                     <span className="legend-dot" style={{ background: col.dot }} />
                     {col.label}
                   </span>
-                  <span className="badge badge-neutral">{colTasks.length}</span>
+                  <span className="kanban-col-count">{colTasks.length}</span>
                 </div>
+                <div className="kanban-cards-list">
                 {colTasks.map((t) => {
                   const movable = canMoveCard(t);
                   const pickable = canPickTask(t);
@@ -333,37 +341,47 @@ export function TaskBoardPage() {
                       className={`kanban-card ${t.overdue ? 'overdue' : ''}`}
                       style={{ cursor: dragEnabled && movable ? 'grab' : 'default' }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <div className="kanban-card-top">
                         <span className="kanban-key">{t.taskKey}</span>
-                        <PriorityBadge priority={t.priority} />
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          {isMine && <span className="badge badge-primary">Mine</span>}
+                          {!isMine && t.assigneeId == null && <span className="badge badge-warning">Open</span>}
+                          <PriorityBadge priority={t.priority} />
+                          <Link
+                            to="/tasks/$taskId"
+                            params={{ taskId: String(t.id) }}
+                            className="kanban-view-btn"
+                            title="View task details"
+                            aria-label={`View details for ${t.title}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <Eye size={13} />
+                          </Link>
+                        </div>
                       </div>
 
                       <Link to="/tasks/$taskId" params={{ taskId: String(t.id) }} className="kanban-title">
                         {t.title}
                       </Link>
 
-                      <div className="kanban-project" title={t.projectName}>{t.projectName}</div>
+                      <span className="kanban-project-chip" title={t.projectName}>{t.projectName}</span>
 
-                      <div className="kanban-people">
-                        <div className="kanban-person-row">
-                          <span className="kanban-person-label"><User size={11} /> Assignee</span>
-                          <span className={`kanban-person-name ${t.assigneeId == null ? 'unassigned' : ''}`} title={t.assigneeName}>
-                            {t.assigneeName}
+                      <div className="kanban-footer">
+                        <div className="kanban-assignee-wrap" title={`Assignee: ${t.assigneeName} | Reviewer: ${t.reviewerName}`}>
+                          <span className={`kanban-mini-avatar ${t.assigneeId == null ? 'unassigned' : ''}`}>
+                            {t.assigneeId == null ? '?' : getInitials(t.assigneeName)}
                           </span>
+                          <div className="kanban-assignee-text">
+                            <span className={`kanban-person-name ${t.assigneeId == null ? 'unassigned' : ''}`}>
+                              {t.assigneeName}
+                            </span>
+                            <span className="kanban-reviewer-sub">Rev: {t.reviewerName}</span>
+                          </div>
                         </div>
-                        <div className="kanban-person-row">
-                          <span className="kanban-person-label"><Eye size={11} /> Reviewer</span>
-                          <span className="kanban-person-name" title={t.reviewerName}>{t.reviewerName}</span>
-                        </div>
-                      </div>
-
-                      <div className="kanban-meta">
                         <span className={`kanban-date ${t.overdue ? 'overdue' : ''}`}>
                           <Calendar size={11} />
                           {formatDate(t.dueDate)}
                         </span>
-                        {isMine && <span className="badge badge-primary" style={{ fontSize: 10, padding: '1px 7px' }}>Mine</span>}
-                        {!isMine && t.assigneeId == null && <span className="badge badge-warning" style={{ fontSize: 10, padding: '1px 7px' }}>Open</span>}
                       </div>
 
                       {pickable && (
@@ -407,7 +425,7 @@ export function TaskBoardPage() {
                         </div>
                       )}
 
-                      {t.status === 'IN_REVIEW' && (
+                      {(t.status === 'IN_REVIEW' || t.status === 'QA_TESTING') && (
                         reviewerAction ? (
                           <div className="kanban-actions">
                             {canRejectTask(t) && (
@@ -416,7 +434,7 @@ export function TaskBoardPage() {
                                 style={{ flex: 1 }}
                                 onClick={() => { setRejectError(''); setRejectReason(''); setRejectModalTask(t); }}
                               >
-                                Reject
+                                {t.status === 'QA_TESTING' ? 'Fail' : 'Reject'}
                               </button>
                             )}
                             {canApproveTask(t) && (
@@ -426,7 +444,7 @@ export function TaskBoardPage() {
                                 disabled={approveMutation.isPending}
                                 onClick={() => approveMutation.mutate(t.id)}
                               >
-                                Approve
+                                {t.status === 'QA_TESTING' ? 'QA Pass' : 'Pass'}
                               </button>
                             )}
                           </div>
@@ -442,10 +460,10 @@ export function TaskBoardPage() {
                           <Link
                             to="/tasks/$taskId"
                             params={{ taskId: String(t.id) }}
-                            title={`Waiting for ${t.reviewerName}`}
+                            title={t.status === 'QA_TESTING' ? 'Waiting for QA Testing' : `Waiting for ${t.reviewerName}`}
                             className="btn btn-secondary btn-sm btn-block"
                           >
-                            Awaiting Review
+                            {t.status === 'QA_TESTING' ? 'In QA' : 'In Review'}
                           </Link>
                         )
                       )}
@@ -465,6 +483,7 @@ export function TaskBoardPage() {
                 {!colTasks.length && (
                   <div className="kanban-empty">Drop a task here</div>
                 )}
+                </div>
               </div>
             );
           })}
@@ -491,8 +510,8 @@ export function TaskBoardPage() {
                       <Link to="/tasks/$taskId" params={{ taskId: String(t.id) }} style={{ fontWeight: 600 }}>
                         {t.title}
                       </Link>
-                      <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-                        {t.taskKey} {t.overdue && <span className="badge badge-danger">Overdue</span>}
+                      <div className="cell-sub">
+                        {t.taskKey} {t.overdue && <span className="badge badge-danger" style={{ marginLeft: 4 }}>Overdue</span>}
                       </div>
                     </td>
                     <td>{t.projectName}</td>

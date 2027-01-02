@@ -10,7 +10,9 @@ public record TeamResponse(
         Long leadId,
         String leadName,
         long memberCount,
+        long projectCount,
         List<TeamMemberResponse> members,
+        List<AssignedProjectSummary> assignedProjects,
         Long createdBy,
         Instant createdAt,
         Instant updatedAt

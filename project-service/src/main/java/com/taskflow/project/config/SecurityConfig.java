@@ -2,6 +2,7 @@ package com.taskflow.project.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskflow.project.dto.ApiResponse;
+import com.taskflow.project.security.GatewaySecretFilter;
 import com.taskflow.project.security.InternalKeyFilter;
 import com.taskflow.project.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,6 +22,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   GatewaySecretFilter gatewaySecretFilter,
                                                    InternalKeyFilter internalKeyFilter,
                                                    JwtAuthenticationFilter jwtAuthenticationFilter,
                                                    ObjectMapper objectMapper) throws Exception {
@@ -46,6 +48,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(internalKeyFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(gatewaySecretFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

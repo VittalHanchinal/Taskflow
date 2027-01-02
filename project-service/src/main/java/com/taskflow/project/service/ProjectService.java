@@ -1,6 +1,7 @@
 package com.taskflow.project.service;
 
 import com.taskflow.project.client.AuthServiceClient;
+import com.taskflow.project.repository.TeamMemberRepository;
 import com.taskflow.project.dto.*;
 import com.taskflow.project.entity.Project;
 import com.taskflow.project.entity.ProjectAuditLog;
@@ -11,6 +12,7 @@ import com.taskflow.project.exception.ApiException;
 import com.taskflow.project.repository.ProjectAuditLogRepository;
 import com.taskflow.project.repository.ProjectMemberRepository;
 import com.taskflow.project.repository.ProjectRepository;
+import com.taskflow.project.repository.ProjectTeamRepository;
 import com.taskflow.project.security.AuthPrincipal;
 import feign.FeignException;
 import org.slf4j.Logger;
@@ -33,21 +35,28 @@ import java.util.stream.Collectors;
 public class ProjectService {
 
     private static final Logger log = LoggerFactory.getLogger(ProjectService.class);
-    private static final Set<String> ALLOWED_SORTS = Set.of("id", "name", "projectCode", "startDate", "endDate", "status", "completionPercentage", "createdAt", "updatedAt");
+    private static final Set<String> ALLOWED_SORTS = Set.of("id", "name", "projectCode", "startDate", "endDate",
+            "status", "completionPercentage", "createdAt", "updatedAt");
 
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository memberRepository;
     private final ProjectAuditLogRepository auditLogRepository;
     private final AuthServiceClient authServiceClient;
+    private final TeamMemberRepository teamMemberRepository;
+    private final ProjectTeamRepository projectTeamRepository;
 
     public ProjectService(ProjectRepository projectRepository,
-                          ProjectMemberRepository memberRepository,
-                          ProjectAuditLogRepository auditLogRepository,
-                          AuthServiceClient authServiceClient) {
+            ProjectMemberRepository memberRepository,
+            ProjectAuditLogRepository auditLogRepository,
+            AuthServiceClient authServiceClient,
+            TeamMemberRepository teamMemberRepository,
+            ProjectTeamRepository projectTeamRepository) {
         this.projectRepository = projectRepository;
         this.memberRepository = memberRepository;
         this.auditLogRepository = auditLogRepository;
         this.authServiceClient = authServiceClient;
+        this.teamMemberRepository = teamMemberRepository;
+        this.projectTeamRepository = projectTeamRepository;
     }
 
     @Transactional
@@ -56,7 +65,8 @@ public class ProjectService {
 
         String normalizedCode = request.projectCode().trim().toUpperCase();
         if (projectRepository.existsByProjectCodeIgnoreCase(normalizedCode)) {
-            throw new ApiException(HttpStatus.CONFLICT, "PROJECT_CODE_EXISTS", "Project code '" + normalizedCode + "' is already in use");
+            throw new ApiException(HttpStatus.CONFLICT, "PROJECT_CODE_EXISTS",
+                    "Project code '" + normalizedCode + "' is already in use");
         }
 
         Long managerId;
@@ -64,10 +74,12 @@ public class ProjectService {
             managerId = request.managerId() != null ? request.managerId() : actor.userId();
             UserSummaryDto manager = fetchUserOrThrow(managerId);
             if (!manager.active()) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_MANAGER", "Selected Project Manager account is deactivated");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_MANAGER",
+                        "Selected Project Manager account is deactivated");
             }
             if (!"PROJECT_MANAGER".equals(manager.role()) && !"ADMIN".equals(manager.role())) {
-                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MANAGER_ROLE", "Selected user must have PROJECT_MANAGER or ADMIN role");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MANAGER_ROLE",
+                        "Selected user must have PROJECT_MANAGER or ADMIN role");
             }
         } else {
             managerId = actor.userId();
@@ -85,7 +97,8 @@ public class ProjectService {
         project.setUpdatedBy(actor.userId());
 
         Project saved = projectRepository.save(project);
-        recordAudit(saved, "PROJECT_CREATED", "Created project " + saved.getProjectCode() + " (" + saved.getName() + ")", actor.userId());
+        recordAudit(saved, "PROJECT_CREATED",
+                "Created project " + saved.getProjectCode() + " (" + saved.getName() + ")", actor.userId());
 
         Map<Long, UserSummaryDto> users = fetchUsersSafe(Set.of(managerId));
         return toProjectResponse(saved, users.get(managerId), 0L);
@@ -93,21 +106,20 @@ public class ProjectService {
 
     @Transactional(readOnly = true)
     public PageResponse<ProjectResponse> listProjects(ProjectStatus status, String search,
-                                                      int page, int size, String sortBy, String sortDir,
-                                                      AuthPrincipal actor) {
+            int page, int size, String sortBy, String sortDir,
+            AuthPrincipal actor) {
         String safeSort = ALLOWED_SORTS.contains(sortBy) ? sortBy : "updatedAt";
         Sort.Direction dir = "asc".equalsIgnoreCase(sortDir) ? Sort.Direction.ASC : Sort.Direction.DESC;
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), Sort.by(dir, safeSort));
 
         Page<Project> projectsPage = projectRepository.searchAccessible(
-                actor.userId(), actor.isAdmin(), status, search == null ? null : search.trim(), pageable
-        );
-        Set<Long> managerIds = projectsPage.getContent().stream().map(Project::getManagerId).collect(Collectors.toSet());
+                actor.userId(), actor.isAdmin(), status, search == null ? null : search.trim(), pageable);
+        Set<Long> managerIds = projectsPage.getContent().stream().map(Project::getManagerId)
+                .collect(Collectors.toSet());
         Map<Long, UserSummaryDto> managers = fetchUsersSafe(managerIds);
 
-        Page<ProjectResponse> mapped = projectsPage.map(p ->
-                toProjectResponse(p, managers.get(p.getManagerId()), memberRepository.countByProjectId(p.getId()))
-        );
+        Page<ProjectResponse> mapped = projectsPage.map(p -> toProjectResponse(p, managers.get(p.getManagerId()),
+                memberRepository.countByProjectId(p.getId())));
         return PageResponse.from(mapped);
     }
 
@@ -117,7 +129,8 @@ public class ProjectService {
         Set<Long> managerIds = projects.stream().map(Project::getManagerId).collect(Collectors.toSet());
         Map<Long, UserSummaryDto> managers = fetchUsersSafe(managerIds);
         return projects.stream()
-                .map(p -> toProjectResponse(p, managers.get(p.getManagerId()), memberRepository.countByProjectId(p.getId())))
+                .map(p -> toProjectResponse(p, managers.get(p.getManagerId()),
+                        memberRepository.countByProjectId(p.getId())))
                 .toList();
     }
 
@@ -152,7 +165,8 @@ public class ProjectService {
         recordAudit(saved, "PROJECT_UPDATED", details, actor.userId());
 
         Map<Long, UserSummaryDto> managers = fetchUsersSafe(Set.of(saved.getManagerId()));
-        return toProjectResponse(saved, managers.get(saved.getManagerId()), memberRepository.countByProjectId(saved.getId()));
+        return toProjectResponse(saved, managers.get(saved.getManagerId()),
+                memberRepository.countByProjectId(saved.getId()));
     }
 
     @Transactional
@@ -160,10 +174,12 @@ public class ProjectService {
         Project project = findOrThrow(id);
         UserSummaryDto manager = fetchUserOrThrow(newManagerId);
         if (!manager.active()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_MANAGER", "Selected manager account is deactivated");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_MANAGER",
+                    "Selected manager account is deactivated");
         }
         if (!"PROJECT_MANAGER".equals(manager.role()) && !"ADMIN".equals(manager.role())) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MANAGER_ROLE", "User must have PROJECT_MANAGER or ADMIN role");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_MANAGER_ROLE",
+                    "User must have PROJECT_MANAGER or ADMIN role");
         }
 
         Long oldManagerId = project.getManagerId();
@@ -172,7 +188,8 @@ public class ProjectService {
         Project saved = projectRepository.save(project);
 
         recordAudit(saved, "MANAGER_ASSIGNED",
-                "Changed manager from user ID " + oldManagerId + " to " + manager.fullName() + " (ID " + newManagerId + ")",
+                "Changed manager from user ID " + oldManagerId + " to " + manager.fullName() + " (ID " + newManagerId
+                        + ")",
                 actor.userId());
 
         return toProjectResponse(saved, manager, memberRepository.countByProjectId(saved.getId()));
@@ -185,8 +202,8 @@ public class ProjectService {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "ACTIVE_TASKS_EXIST",
-                    "Cannot delete project while " + project.getActiveTasks() + " active task(s) exist. Complete or remove them first."
-            );
+                    "Cannot delete project while " + project.getActiveTasks()
+                            + " active task(s) exist. Complete or remove them first.");
         }
         projectRepository.delete(project);
         log.info("Project {} ({}) deleted by admin user {}", id, project.getProjectCode(), actor.userId());
@@ -214,8 +231,7 @@ public class ProjectService {
                     u != null ? u.jobTitle() : null,
                     u != null && u.active(),
                     m.getProjectRole(),
-                    m.getJoinedAt()
-            );
+                    m.getJoinedAt());
         }).toList();
     }
 
@@ -224,13 +240,22 @@ public class ProjectService {
         Project project = findOrThrow(projectId);
         requireManageAccess(project, actor);
 
-        if (memberRepository.existsByProjectIdAndUserId(projectId, request.userId())) {
-            throw new ApiException(HttpStatus.CONFLICT, "DUPLICATE_MEMBER", "This user is already a member of the project");
-        }
-
         UserSummaryDto user = fetchUserOrThrow(request.userId());
         if (!user.active()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_USER", "Cannot add a deactivated user to a project");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INACTIVE_USER",
+                    "Cannot add a deactivated user to a project");
+        }
+        if (!"ADMIN".equals(user.role()) && !teamMemberRepository.existsByUserId(user.id())) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "USER_NOT_IN_ANY_TEAM",
+                    "This user must belong to a team before being added to a project.");
+        }
+        if (memberRepository.existsByProjectIdAndUserId(projectId, user.id())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "DUPLICATE_MEMBER",
+                    "User is already a member of this project");
         }
 
         ProjectMember member = new ProjectMember();
@@ -240,7 +265,9 @@ public class ProjectService {
         member.setAddedBy(actor.userId());
 
         ProjectMember saved = memberRepository.save(member);
-        recordAudit(project, "MEMBER_ADDED", "Added member " + user.fullName() + " (" + user.email() + ") as " + saved.getProjectRole(), actor.userId());
+        recordAudit(project, "MEMBER_ADDED",
+                "Added member " + user.fullName() + " (" + user.email() + ") as " + saved.getProjectRole(),
+                actor.userId());
 
         return new ProjectMemberResponse(
                 saved.getId(),
@@ -252,8 +279,7 @@ public class ProjectService {
                 user.jobTitle(),
                 user.active(),
                 saved.getProjectRole(),
-                saved.getJoinedAt()
-        );
+                saved.getJoinedAt());
     }
 
     @Transactional
@@ -262,7 +288,8 @@ public class ProjectService {
         requireManageAccess(project, actor);
 
         ProjectMember member = memberRepository.findByProjectIdAndUserId(projectId, userId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND", "User is not a member of this project"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "MEMBER_NOT_FOUND",
+                        "User is not a member of this project"));
         memberRepository.delete(member);
         recordAudit(project, "MEMBER_REMOVED", "Removed user ID " + userId + " from project", actor.userId());
     }
@@ -279,8 +306,7 @@ public class ProjectService {
             return new ProjectAuditResponse(
                     l.getId(), projectId, l.getAction(), l.getDetails(),
                     l.getPerformedBy(), u != null ? u.fullName() : "User #" + l.getPerformedBy(),
-                    l.getCreatedAt()
-            );
+                    l.getCreatedAt());
         }).toList();
     }
 
@@ -293,8 +319,7 @@ public class ProjectService {
                     projectRepository.countByStatus(ProjectStatus.ACTIVE),
                     projectRepository.countByStatus(ProjectStatus.ON_HOLD),
                     projectRepository.countByStatus(ProjectStatus.COMPLETED),
-                    projectRepository.countByStatus(ProjectStatus.CANCELLED)
-            );
+                    projectRepository.countByStatus(ProjectStatus.CANCELLED));
         }
         Long managerId = actor.userId();
         return new ProjectStatsResponse(
@@ -303,8 +328,7 @@ public class ProjectService {
                 projectRepository.countByManagerIdAndStatus(managerId, ProjectStatus.ACTIVE),
                 projectRepository.countByManagerIdAndStatus(managerId, ProjectStatus.ON_HOLD),
                 projectRepository.countByManagerIdAndStatus(managerId, ProjectStatus.COMPLETED),
-                projectRepository.countByManagerIdAndStatus(managerId, ProjectStatus.CANCELLED)
-        );
+                projectRepository.countByManagerIdAndStatus(managerId, ProjectStatus.CANCELLED));
     }
 
     @Transactional(readOnly = true)
@@ -319,8 +343,7 @@ public class ProjectService {
                 project.getName(),
                 project.getStatus(),
                 project.getManagerId(),
-                memberIds
-        );
+                memberIds);
     }
 
     @Transactional(readOnly = true)
@@ -350,7 +373,8 @@ public class ProjectService {
 
     private void validateDates(java.time.LocalDate startDate, java.time.LocalDate endDate) {
         if (endDate.isBefore(startDate)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PROJECT_DATES", "End date cannot be earlier than start date");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_PROJECT_DATES",
+                    "End date cannot be earlier than start date");
         }
     }
 
@@ -371,12 +395,14 @@ public class ProjectService {
                 || project.getManagerId().equals(actor.userId())) {
             return;
         }
-        throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_MANAGE_DENIED", "You do not have permission to modify this project");
+        throw new ApiException(HttpStatus.FORBIDDEN, "PROJECT_MANAGE_DENIED",
+                "You do not have permission to modify this project");
     }
 
     private Project findOrThrow(Long id) {
         return projectRepository.findById(id)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "Project not found with id: " + id));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND",
+                        "Project not found with id: " + id));
     }
 
     private UserSummaryDto fetchUserOrThrow(Long userId) {
@@ -429,12 +455,13 @@ public class ProjectService {
                 p.getCreatedBy(),
                 p.getUpdatedBy(),
                 p.getCreatedAt(),
-                p.getUpdatedAt()
-        );
+                p.getUpdatedAt(),
+                projectTeamRepository.countByProjectId(p.getId()));
     }
 
     private String trimToNull(String value) {
-        if (value == null) return null;
+        if (value == null)
+            return null;
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }

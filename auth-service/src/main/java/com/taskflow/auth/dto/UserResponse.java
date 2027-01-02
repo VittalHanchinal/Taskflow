@@ -13,6 +13,7 @@ public record UserResponse(
         String jobTitle,
         String phone,
         boolean active,
+        boolean pendingActivation,
         Instant lastLoginAt,
         Instant createdAt,
         Instant updatedAt

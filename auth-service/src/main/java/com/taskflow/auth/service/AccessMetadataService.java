@@ -15,12 +15,19 @@ import java.util.concurrent.ConcurrentHashMap;
 public class AccessMetadataService {
 
     private static final long CACHE_TTL_MS = 60_000L;
+    private static final Set<String> ADMIN_ONLY_PERMISSIONS = Set.of(
+            "USER_MANAGE",
+            "ACCESS_MANAGE",
+            "PROJECT_CREATE",
+            "PROJECT_DELETE",
+            "PROJECT_ASSIGN_PM",
+            "TEAM_CREATE",
+            "TEAM_DELETE");
 
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
     private final RolePermissionRepository rolePermissionRepository;
     private final UserPermissionOverrideRepository overrideRepository;
-    private final FeatureFlagRepository featureFlagRepository;
     private final UserRepository userRepository;
 
     private final Map<Long, CachedAccess> userCache = new ConcurrentHashMap<>();
@@ -36,14 +43,11 @@ public class AccessMetadataService {
             PermissionRepository permissionRepository,
             RolePermissionRepository rolePermissionRepository,
             UserPermissionOverrideRepository overrideRepository,
-            FeatureFlagRepository featureFlagRepository,
-            UserRepository userRepository
-    ) {
+            UserRepository userRepository) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.rolePermissionRepository = rolePermissionRepository;
         this.overrideRepository = overrideRepository;
-        this.featureFlagRepository = featureFlagRepository;
         this.userRepository = userRepository;
     }
 
@@ -58,11 +62,14 @@ public class AccessMetadataService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found"));
 
         RoleEntity role = resolveRole(user);
-        Map<String, Boolean> features = loadFeatureMap();
 
         Map<String, Permission> effective = new LinkedHashMap<>();
         for (Permission p : rolePermissionRepository.findActivePermissionsByRoleId(role.getId())) {
             effective.put(p.getCode(), p);
+        }
+
+        if (user.getRole() != Role.ADMIN) {
+            effective.keySet().removeAll(ADMIN_ONLY_PERMISSIONS);
         }
 
         for (UserPermissionOverride ov : overrideRepository.findActiveByUserId(userId)) {
@@ -74,14 +81,8 @@ public class AccessMetadataService {
             }
         }
 
-        if (!Boolean.TRUE.equals(features.getOrDefault("TEAM_GROUPING", true))) {
-            effective.keySet().removeIf(code -> code.startsWith("TEAM_") || code.equals("MENU_TEAMS"));
-        }
-        if (!Boolean.TRUE.equals(features.getOrDefault("ACCESS_CONTROL_UI", true))) {
-            effective.remove("MENU_ACCESS_CONTROL");
-        }
-
-        // Prevent dead sidebar links: hide a menu if the user lacks its required page permission
+        // Prevent dead sidebar links: hide a menu if the user lacks its required page
+        // permission
         if (!effective.containsKey("USER_MANAGE")) {
             effective.remove("MENU_USERS");
         }
@@ -101,17 +102,14 @@ public class AccessMetadataService {
                         p.getCode(),
                         p.getLabel(),
                         "MENU_DASHBOARD".equals(p.getCode()) ? role.getHomeRoute() : p.getRoutePath(),
-                        p.getIcon()
-                ))
+                        p.getIcon()))
                 .toList();
 
         UserAccessResponse response = new UserAccessResponse(
                 role.getCode(),
                 role.getHomeRoute(),
                 permissionCodes,
-                menus,
-                features
-        );
+                menus);
 
         userCache.put(userId, new CachedAccess(response, System.currentTimeMillis() + CACHE_TTL_MS));
         return response;
@@ -127,9 +125,7 @@ public class AccessMetadataService {
                 access.role(),
                 user.isActive(),
                 user.getTokenVersion(),
-                access.permissions(),
-                access.features()
-        );
+                access.permissions());
     }
 
     @Transactional(readOnly = true)
@@ -142,29 +138,8 @@ public class AccessMetadataService {
         return roleRepository.findAllByOrderByIdAsc().stream()
                 .map(r -> new RoleSummaryResponse(
                         r.getId(), r.getCode(), r.getDisplayName(),
-                        r.getHomeRoute(), r.isSystemRole(), r.isActive()
-                ))
+                        r.getHomeRoute(), r.isSystemRole(), r.isActive()))
                 .toList();
-    }
-
-    @Transactional
-    public RoleSummaryResponse createRole(CreateRoleRequest req) {
-        if (roleRepository.existsByCode(req.code())) {
-            throw new ApiException(HttpStatus.CONFLICT, "ROLE_EXISTS", "Role code already exists: " + req.code());
-        }
-        RoleEntity role = new RoleEntity();
-        role.setCode(req.code());
-        role.setDisplayName(req.displayName().trim());
-        role.setHomeRoute(req.homeRoute() == null || req.homeRoute().isBlank()
-                ? "/employee/dashboard"
-                : req.homeRoute().trim());
-        role.setSystemRole(false);
-        role.setActive(true);
-        RoleEntity saved = roleRepository.save(role);
-        return new RoleSummaryResponse(
-                saved.getId(), saved.getCode(), saved.getDisplayName(),
-                saved.getHomeRoute(), saved.isSystemRole(), saved.isActive()
-        );
     }
 
     @Transactional(readOnly = true)
@@ -172,8 +147,7 @@ public class AccessMetadataService {
         return permissionRepository.findByActiveTrueOrderBySortOrderAsc().stream()
                 .map(p -> new PermissionResponse(
                         p.getId(), p.getCode(), p.getModule(), p.getType(),
-                        p.getLabel(), p.getRoutePath(), p.getIcon(), p.getSortOrder()
-                ))
+                        p.getLabel(), p.getRoutePath(), p.getIcon(), p.getSortOrder()))
                 .toList();
     }
 
@@ -201,8 +175,7 @@ public class AccessMetadataService {
                 throw new ApiException(
                         HttpStatus.BAD_REQUEST,
                         "LOCKOUT_PREVENTED",
-                        "Cannot remove ACCESS_MANAGE from ADMIN role"
-                );
+                        "Cannot remove ACCESS_MANAGE from ADMIN role");
             }
         }
 
@@ -218,23 +191,6 @@ public class AccessMetadataService {
 
         clearCache();
         return perms.stream().map(Permission::getId).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<FeatureFlagResponse> listFeatureFlags() {
-        return featureFlagRepository.findAllByOrderByCodeAsc().stream()
-                .map(f -> new FeatureFlagResponse(f.getCode(), f.isEnabled(), f.getDescription(), f.getUpdatedAt()))
-                .toList();
-    }
-
-    @Transactional
-    public FeatureFlagResponse toggleFeatureFlag(String code, ToggleFeatureFlagRequest req) {
-        FeatureFlag flag = featureFlagRepository.findById(code)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "FLAG_NOT_FOUND", "Feature flag not found: " + code));
-        flag.setEnabled(req.enabled());
-        FeatureFlag saved = featureFlagRepository.save(flag);
-        clearCache();
-        return new FeatureFlagResponse(saved.getCode(), saved.isEnabled(), saved.getDescription(), saved.getUpdatedAt());
     }
 
     @Transactional(readOnly = true)
@@ -254,8 +210,7 @@ public class AccessMetadataService {
                         o.getPermission().getLabel(),
                         o.getEffect(),
                         o.getReason(),
-                        o.getCreatedAt()
-                ))
+                        o.getCreatedAt()))
                 .toList();
     }
 
@@ -264,7 +219,8 @@ public class AccessMetadataService {
         User user = userRepository.findById(req.userId())
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "User not found"));
         Permission perm = permissionRepository.findById(req.permissionId())
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "PERMISSION_NOT_FOUND", "Permission not found"));
+                .orElseThrow(
+                        () -> new ApiException(HttpStatus.NOT_FOUND, "PERMISSION_NOT_FOUND", "Permission not found"));
 
         UserPermissionOverride override = overrideRepository
                 .findByUserIdAndPermissionId(req.userId(), req.permissionId())
@@ -294,6 +250,21 @@ public class AccessMetadataService {
     }
 
     private RoleEntity resolveRole(User user) {
+        if (user.getRole() != Role.ADMIN) {
+            String mappedCode = resolveEmployeeRoleCode(user.getJobTitle());
+            if (mappedCode != null) {
+                Optional<RoleEntity> exactRole = roleRepository.findByCode(mappedCode);
+                if (exactRole.isPresent()) {
+                    return exactRole.get();
+                }
+                if (Set.of("MANAGER", "PRODUCT_OWNER", "SCRUM_MASTER", "TEAM_LEAD").contains(mappedCode)) {
+                    Optional<RoleEntity> fallbackLeader = roleRepository.findByCode("PROJECT_MANAGER");
+                    if (fallbackLeader.isPresent()) {
+                        return fallbackLeader.get();
+                    }
+                }
+            }
+        }
         if (user.getRoleId() != null) {
             return roleRepository.findById(user.getRoleId())
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ROLE_NOT_FOUND", "Assigned role not found"));
@@ -302,11 +273,29 @@ public class AccessMetadataService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ROLE_NOT_FOUND", "Role not found: " + user.getRole()));
     }
 
-    private Map<String, Boolean> loadFeatureMap() {
-        Map<String, Boolean> map = new LinkedHashMap<>();
-        for (FeatureFlag flag : featureFlagRepository.findAllByOrderByCodeAsc()) {
-            map.put(flag.getCode(), flag.isEnabled());
+    private String resolveEmployeeRoleCode(String jobTitle) {
+        if (jobTitle == null || jobTitle.isBlank()) {
+            return null;
         }
-        return map;
+        String t = jobTitle.trim().toLowerCase();
+        if (t.contains("product owner") || t.contains("business analyst")) {
+            return "PRODUCT_OWNER";
+        }
+        if (t.contains("scrum master")) {
+            return "SCRUM_MASTER";
+        }
+        if (t.contains("manager")) {
+            return "MANAGER";
+        }
+        if (t.contains("lead")) {
+            return "TEAM_LEAD";
+        }
+        if (t.contains("designer") || t.contains("ui/ux") || t.contains("ux")) {
+            return "DESIGNER";
+        }
+        if (t.contains("qa") || t.contains("tester") || t.contains("quality") || t.contains("test")) {
+            return "TESTER";
+        }
+        return "DEVELOPER";
     }
 }

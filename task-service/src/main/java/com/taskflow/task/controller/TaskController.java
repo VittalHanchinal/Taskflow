@@ -45,6 +45,7 @@ public class TaskController {
     }
 
     @GetMapping
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> listTasks(
             @RequestParam(required = false) Long projectId,
             @RequestParam(required = false) Long assigneeId,
@@ -65,6 +66,7 @@ public class TaskController {
     }
 
     @GetMapping("/my")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getMyTasks(
             @RequestParam(required = false) TaskStatus status,
             @RequestParam(required = false) TaskPriority priority,
@@ -80,6 +82,7 @@ public class TaskController {
     }
 
     @GetMapping("/overdue")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<PageResponse<TaskResponse>>> getOverdueTasks(
             @RequestParam(required = false) Long projectId,
             @RequestParam(defaultValue = "0") int page,
@@ -91,6 +94,7 @@ public class TaskController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<TaskResponse>> getTask(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -118,6 +122,7 @@ public class TaskController {
     }
 
     @PostMapping("/{id}/claim")
+    @PreAuthorize("@perm.has('TASK_UPDATE_STATUS')")
     public ResponseEntity<ApiResponse<TaskResponse>> claimTask(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -136,6 +141,7 @@ public class TaskController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("@perm.has('TASK_UPDATE_STATUS')")
     public ResponseEntity<ApiResponse<TaskResponse>> updateStatus(
             @PathVariable Long id,
             @Valid @RequestBody UpdateTaskStatusRequest request,
@@ -144,6 +150,7 @@ public class TaskController {
     }
 
     @PostMapping("/{id}/approve")
+    @PreAuthorize("@perm.has('TASK_APPROVE')")
     public ResponseEntity<ApiResponse<TaskResponse>> approveTask(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -151,6 +158,7 @@ public class TaskController {
     }
 
     @PostMapping("/{id}/reject")
+    @PreAuthorize("@perm.has('TASK_REJECT')")
     public ResponseEntity<ApiResponse<TaskResponse>> rejectTask(
             @PathVariable Long id,
             @Valid @RequestBody RejectTaskRequest request,
@@ -169,6 +177,7 @@ public class TaskController {
     }
 
     @GetMapping("/{id}/comments")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<List<TaskCommentResponse>>> getComments(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -176,6 +185,7 @@ public class TaskController {
     }
 
     @PostMapping("/{id}/comments")
+    @PreAuthorize("@perm.has('TASK_COMMENT')")
     public ResponseEntity<ApiResponse<TaskCommentResponse>> addComment(
             @PathVariable Long id,
             @Valid @RequestBody CreateCommentRequest request,
@@ -185,6 +195,7 @@ public class TaskController {
     }
 
     @GetMapping("/{id}/activity")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<List<TaskActivityResponse>>> getActivity(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -192,6 +203,7 @@ public class TaskController {
     }
 
     @GetMapping("/projects/{projectId}/progress")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<ProjectProgressResponse>> getProjectProgress(
             @PathVariable Long projectId,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -210,5 +222,13 @@ public class TaskController {
     public ResponseEntity<ApiResponse<Map<String, Integer>>> runOverdueCheckNow() {
         int notified = overdueTaskScheduler.detectAndNotifyOverdueTasks();
         return ResponseEntity.ok(ApiResponse.ok("Overdue detection completed", Map.of("newlyNotified", notified)));
+    }
+
+    @GetMapping("/{id}/subtasks")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
+    public ResponseEntity<ApiResponse<List<TaskResponse>>> getSubtasks(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(taskService.getSubtasks(id, actor)));
     }
 }

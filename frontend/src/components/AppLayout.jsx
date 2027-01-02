@@ -2,15 +2,14 @@ import { useState } from 'react';
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router';
 import {
   BarChart3,
-  Bell,
-  Calendar,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   FolderKanban,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
   Menu,
-  Plus,
   Settings,
   ShieldCheck,
   UserCog,
@@ -18,8 +17,11 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth, getHomePathForRole } from '../auth/AuthContext';
-import { RoleBadge } from './Badges';
+import { Breadcrumbs } from './Breadcrumbs';
+import { NotificationBell } from './NotificationBell';
+import { TableColumnEnhancer } from './TableColumnEnhancer';
 import { getInitials } from '../utils/format';
+import { guessTeamRoleFromJobTitle, ROLE_META } from '../utils/teamRoles';
 
 const ICON_MAP = {
   LayoutDashboard,
@@ -34,14 +36,15 @@ const ICON_MAP = {
 };
 
 function getTopbarTitle(path = '') {
-  if (path.startsWith('/admin/dashboard')) return 'Admin Dashboard';
-  if (path.startsWith('/manager/dashboard')) return 'Project Manager Dashboard';
-  if (path.startsWith('/employee/dashboard')) return 'Employee Dashboard';
+  if (path.startsWith('/admin/dashboard')) return 'Dashboard';
+  if (path.startsWith('/manager/dashboard')) return 'Dashboard';
+  if (path.startsWith('/employee/dashboard')) return 'Dashboard';
   if (path.startsWith('/admin/access-control')) return 'Access Control';
   if (path.startsWith('/admin/users')) return 'Users';
   if (path.startsWith('/teams')) return 'Teams';
   if (path === '/projects/new') return 'Create Project';
   if (path.endsWith('/members')) return 'Project Members';
+  if (path.endsWith('/sprints')) return 'Sprints & Backlog';
   if (path === '/tasks/board') return 'Tasks';
   if (path.endsWith('/board')) return 'Project Task Board';
   if (path.startsWith('/projects/')) return 'Project Details';
@@ -57,11 +60,12 @@ function getTopbarTitle(path = '') {
 }
 
 export function AppLayout({ children }) {
-  const { user, menus, homeRoute, hasPermission, logout } = useAuth();
+  const { user, access, menus, homeRoute, logout } = useAuth();
   const navigate = useNavigate();
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -69,30 +73,39 @@ export function AppLayout({ children }) {
   };
 
   const role = user?.role;
-  const canCreate = hasPermission('TASK_CREATE');
 
   // Dynamic sidebar from MySQL metadata (falls back safely if menus failed to load)
   const navLinks =
     menus.length > 0
       ? menus.map((m) => ({
-          to: m.path,
-          label: m.label,
-          icon: ICON_MAP[m.icon] || LayoutDashboard,
-        }))
+        to: m.path,
+        label: m.label,
+        icon: ICON_MAP[m.icon] || LayoutDashboard,
+      }))
       : [
-          { to: homeRoute || getHomePathForRole(role), label: 'Dashboard', icon: LayoutDashboard },
-          { to: '/projects', label: 'Projects', icon: FolderKanban },
-          { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
-        ];
+        { to: homeRoute || getHomePathForRole(role), label: 'Dashboard', icon: LayoutDashboard },
+        { to: '/projects', label: 'Projects', icon: FolderKanban },
+        { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
+      ];
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
       <div
         className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
         onClick={() => setSidebarOpen(false)}
       />
 
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
+        <button
+          type="button"
+          className="sidebar-toggle-btn"
+          onClick={() => setSidebarCollapsed((v) => !v)}
+          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {sidebarCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
+        </button>
+
         <div className="sidebar-brand">
           <img
             src="/taskflow-logo.svg"
@@ -112,17 +125,6 @@ export function AppLayout({ children }) {
           </button>
         </div>
 
-        <div className="sidebar-cta">
-          <Link
-            to={canCreate ? '/tasks/new' : '/my-tasks'}
-            className="btn btn-primary btn-block"
-            onClick={() => setSidebarOpen(false)}
-          >
-            <Plus size={16} />
-            <span>{canCreate ? 'New Task' : 'My Tasks'}</span>
-          </Link>
-        </div>
-
         <nav className="sidebar-nav">
           {navLinks.map((item) => {
             const Icon = item.icon;
@@ -137,25 +139,15 @@ export function AppLayout({ children }) {
                 key={item.to}
                 to={item.to}
                 className={`nav-link ${isActive ? 'active' : ''}`}
+                title={sidebarCollapsed ? item.label : undefined}
                 onClick={() => setSidebarOpen(false)}
               >
-                <Icon size={18} />
+                <Icon size={19} />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
-
-        <div className="sidebar-footer">
-          <button
-            className="nav-link"
-            style={{ width: '100%', background: 'transparent', border: 'none', cursor: 'pointer' }}
-            onClick={handleLogout}
-          >
-            <LogOut size={17} />
-            <span>Sign Out</span>
-          </button>
-        </div>
       </aside>
 
       <div className="main-area">
@@ -172,21 +164,36 @@ export function AppLayout({ children }) {
           </div>
 
           <div className="topbar-right">
-            <RoleBadge role={role} />
-            <Link to="/tasks/board" className="btn btn-secondary btn-sm">
-              <Calendar size={14} /> Schedule
-            </Link>
-            <Link to="/my-tasks" className="icon-btn" title="View tasks">
-              <Bell size={17} />
-              <span className="notif-dot" />
-            </Link>
-            <Link to="/profile" style={{ textDecoration: 'none' }} title={user?.fullName}>
+            <NotificationBell />
+            <span className="topbar-divider" aria-hidden="true" />
+            <Link to="/profile" className="topbar-profile" title={`${user?.fullName || 'Profile'} — My Profile`}>
               <div className="avatar">{getInitials(user?.fullName)}</div>
+              <div className="topbar-profile-meta">
+                <span className="topbar-profile-name">{user?.fullName || 'Account'}</span>
+                <span className="topbar-profile-role">
+                  {user?.role === 'ADMIN'
+                    ? 'Admin'
+                    : (ROLE_META[access?.role]?.label || (user?.jobTitle ? ROLE_META[guessTeamRoleFromJobTitle(user.jobTitle)]?.label : 'Employee'))}
+                </span>
+              </div>
             </Link>
+            <button
+              type="button"
+              className="icon-btn logout-btn"
+              onClick={handleLogout}
+              title="Sign Out"
+              aria-label="Sign Out"
+            >
+              <LogOut size={17} />
+            </button>
           </div>
         </header>
 
-        <main className="page-container">{children}</main>
+        <main className="page-container">
+          <Breadcrumbs />
+          {children}
+        </main>
+        <TableColumnEnhancer />
       </div>
     </div>
   );

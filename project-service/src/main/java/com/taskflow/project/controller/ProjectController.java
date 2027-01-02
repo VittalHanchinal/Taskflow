@@ -33,6 +33,7 @@ public class ProjectController {
     }
 
     @GetMapping
+    @PreAuthorize("@perm.has('PROJECT_VIEW')")
     public ResponseEntity<ApiResponse<PageResponse<ProjectResponse>>> listProjects(
             @RequestParam(required = false) ProjectStatus status,
             @RequestParam(required = false) String search,
@@ -46,6 +47,7 @@ public class ProjectController {
     }
 
     @GetMapping("/my")
+    @PreAuthorize("@perm.has('PROJECT_VIEW')")
     public ResponseEntity<ApiResponse<List<ProjectResponse>>> getMyProjects(
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(projectService.getMyProjects(actor)));
@@ -59,6 +61,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@perm.has('PROJECT_VIEW')")
     public ResponseEntity<ApiResponse<ProjectResponse>> getProject(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -96,6 +99,7 @@ public class ProjectController {
     }
 
     @GetMapping("/{id}/members")
+    @PreAuthorize("@perm.has('PROJECT_VIEW')")
     public ResponseEntity<ApiResponse<List<ProjectMemberResponse>>> getMembers(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {

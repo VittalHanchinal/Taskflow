@@ -9,6 +9,10 @@ public final class UserMapper {
     private UserMapper() {}
 
     public static UserResponse toResponse(User user) {
+        return toResponse(user, false);
+    }
+
+    public static UserResponse toResponse(User user, boolean pendingActivation) {
         return new UserResponse(
                 user.getId(),
                 user.getFirstName(),
@@ -19,6 +23,7 @@ public final class UserMapper {
                 user.getJobTitle(),
                 user.getPhone(),
                 user.isActive(),
+                pendingActivation,
                 user.getLastLoginAt(),
                 user.getCreatedAt(),
                 user.getUpdatedAt()

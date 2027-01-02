@@ -32,12 +32,14 @@ public class AnalyticsController {
     }
 
     @GetMapping("/workload/me")
+    @PreAuthorize("@perm.has('WORKLOAD_VIEW_SELF')")
     public ResponseEntity<ApiResponse<EmployeeWorkloadResponse>> getMyWorkload(
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getMyWorkload(actor)));
     }
 
     @GetMapping("/dashboard/stats")
+    @PreAuthorize("@perm.has('TASK_VIEW')")
     public ResponseEntity<ApiResponse<DashboardStatsResponse>> getDashboardStats(
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(analyticsService.getDashboardStats(actor)));

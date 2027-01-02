@@ -3,7 +3,6 @@ package com.taskflow.auth.controller;
 import com.taskflow.auth.dto.*;
 import com.taskflow.auth.service.AccessMetadataService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -26,14 +25,6 @@ public class AccessController {
         return ResponseEntity.ok(ApiResponse.ok(accessMetadataService.listRoles()));
     }
 
-    @PostMapping("/roles")
-    @PreAuthorize("@perm.has('ACCESS_MANAGE')")
-    public ResponseEntity<ApiResponse<RoleSummaryResponse>> createRole(
-            @Valid @RequestBody CreateRoleRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Role created", accessMetadataService.createRole(request)));
-    }
-
     @GetMapping("/permissions")
     @PreAuthorize("@perm.has('ACCESS_MANAGE')")
     public ResponseEntity<ApiResponse<List<PermissionResponse>>> listPermissions() {
@@ -54,21 +45,6 @@ public class AccessController {
         return ResponseEntity.ok(ApiResponse.ok(
                 "Permissions updated",
                 accessMetadataService.updateRolePermissions(roleId, request)));
-    }
-
-    @GetMapping("/features")
-    public ResponseEntity<ApiResponse<List<FeatureFlagResponse>>> listFeatures() {
-        return ResponseEntity.ok(ApiResponse.ok(accessMetadataService.listFeatureFlags()));
-    }
-
-    @PatchMapping("/features/{code}")
-    @PreAuthorize("@perm.has('ACCESS_MANAGE')")
-    public ResponseEntity<ApiResponse<FeatureFlagResponse>> toggleFeature(
-            @PathVariable String code,
-            @Valid @RequestBody ToggleFeatureFlagRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                "Feature flag updated",
-                accessMetadataService.toggleFeatureFlag(code, request)));
     }
 
     @GetMapping("/users/{userId}")

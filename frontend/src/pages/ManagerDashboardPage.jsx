@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import {
   Activity,
   AlertCircle,
-  BarChart3,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   FolderKanban,
   Plus,
   Target,
-  TrendingUp,
+  Users,
 } from 'lucide-react';
 import { analyticsApi, projectsApi, tasksApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
@@ -35,13 +35,38 @@ function getTodayLabel() {
 }
 
 export function ManagerDashboardPage() {
-  const { user } = useAuth();
-  const projectStats = useQuery({ queryKey: ['projects', 'stats'], queryFn: projectsApi.stats });
-  const taskStats = useQuery({ queryKey: ['dashboard', 'stats'], queryFn: analyticsApi.dashboardStats });
-  const myProjects = useQuery({ queryKey: ['projects', 'my'], queryFn: projectsApi.my });
-  const reviewQueue = useQuery({ queryKey: ['tasks', 'review-queue'], queryFn: () => tasksApi.list({ status: 'IN_REVIEW', page: 0, size: 8 }), });
+  const { user, hasPermission } = useAuth();
 
-  if (projectStats.isLoading || taskStats.isLoading) {
+  const canCreateProject = hasPermission('PROJECT_CREATE');
+  const canCreateTask = hasPermission('TASK_CREATE');
+  const canViewProjects = hasPermission('PROJECT_VIEW');
+  const canViewWorkload = hasPermission('WORKLOAD_VIEW_TEAM');
+
+  const projectStats = useQuery({
+    queryKey: ['projects', 'stats'],
+    queryFn: projectsApi.stats,
+    enabled: canViewProjects,
+  });
+  const taskStats = useQuery({
+    queryKey: ['dashboard', 'stats'],
+    queryFn: analyticsApi.dashboardStats,
+  });
+  const myProjects = useQuery({
+    queryKey: ['projects', 'my'],
+    queryFn: projectsApi.my,
+    enabled: canViewProjects,
+  });
+  const reviewQueue = useQuery({
+    queryKey: ['tasks', 'review-queue'],
+    queryFn: () => tasksApi.list({ status: 'IN_REVIEW', page: 0, size: 8 }),
+  });
+  const teamWorkload = useQuery({
+    queryKey: ['workload', 'team', 'dashboard'],
+    queryFn: analyticsApi.workloads,
+    enabled: canViewWorkload,
+  });
+
+  if ((canViewProjects && projectStats.isLoading) || taskStats.isLoading) {
     return <LoadingState label="Loading Project Manager Dashboard..." />;
   }
 
@@ -57,20 +82,26 @@ export function ManagerDashboardPage() {
     { label: 'Completed', value: t?.completedTasks ?? 0, color: '#059669' },
   ];
 
+  const workloads = (teamWorkload.data || []).slice(0, 5);
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">{getGreeting()}, {user?.firstName || 'Manager'}</h1>
-          <p className="page-subtitle">{getTodayLabel()}</p>
+          <span className="dash-date-pill">{getTodayLabel()} · {user?.jobTitle || 'Lead'}</span>
         </div>
         <div className="header-actions">
-          <Link to="/projects/new" className="btn btn-secondary">
-            <Plus size={15} /> Create Project
-          </Link>
-          <Link to="/tasks/new" className="btn btn-primary">
-            <Plus size={15} /> Create Task
-          </Link>
+          {canCreateProject && (
+            <Link to="/projects/new" className="btn btn-secondary">
+              <Plus size={15} /> Create Project
+            </Link>
+          )}
+          {canCreateTask && (
+            <Link to="/tasks/new" className="btn btn-primary">
+              <Plus size={15} /> Create Task
+            </Link>
+          )}
         </div>
       </div>
 
@@ -78,53 +109,53 @@ export function ManagerDashboardPage() {
 
       <div className="hero-strip">
         <div className="hero-metric">
-          <div className="hero-metric-icon"><Target size={22} /></div>
+          <div className="hero-metric-icon"><FolderKanban size={16} /></div>
           <div>
-            <div className="hero-metric-label">Total Tasks</div>
+            <div className="hero-metric-label">Managed Projects</div>
+            <div className="hero-metric-value">{canViewProjects ? (p?.totalProjects ?? 0) : '—'}</div>
+          </div>
+        </div>
+        <div className="hero-metric">
+          <div className="hero-metric-icon"><ClipboardCheck size={16} /></div>
+          <div>
+            <div className="hero-metric-label">Awaiting Review</div>
+            <div className="hero-metric-value">{t?.inReviewTasks ?? 0}</div>
+          </div>
+        </div>
+        <div className="hero-metric">
+          <div className="hero-metric-icon"><Target size={16} /></div>
+          <div>
+            <div className="hero-metric-label">Team Tasks</div>
             <div className="hero-metric-value">{totalTasks}</div>
           </div>
         </div>
         <div className="hero-metric">
-          <div className="hero-metric-icon"><Activity size={22} /></div>
+          <div className="hero-metric-icon"><Activity size={16} /></div>
           <div>
-            <div className="hero-metric-label">Completion Rate</div>
+            <div className="hero-metric-label">Delivery Rate</div>
             <div className="hero-metric-value">{completionRate}%</div>
-          </div>
-        </div>
-        <div className="hero-metric">
-          <div className="hero-metric-icon"><FolderKanban size={22} /></div>
-          <div>
-            <div className="hero-metric-label">Active Projects</div>
-            <div className="hero-metric-value">{p?.activeProjects ?? 0}</div>
-          </div>
-        </div>
-        <div className="hero-metric">
-          <div className="hero-metric-icon"><BarChart3 size={22} /></div>
-          <div>
-            <div className="hero-metric-label">Total Projects</div>
-            <div className="hero-metric-value">{p?.totalProjects ?? 0}</div>
           </div>
         </div>
       </div>
 
       <div className="stats-grid-4">
         <StatCard
-          label="Completed Tasks"
-          value={t?.completedTasks ?? 0}
-          hint={`of ${totalTasks} total`}
-          pill={`${completionRate}%`}
-          pillBg="#ecfdf5"
-          pillColor="#059669"
-          icon={CheckCircle2}
-          iconBg="linear-gradient(135deg, #10b981, #059669)"
+          label="Review Queue"
+          value={t?.inReviewTasks ?? 0}
+          hint="Needs reviewer approval"
+          pill="Action"
+          pillBg="#fffbeb"
+          pillColor="#d97706"
+          icon={ClipboardCheck}
+          iconBg="linear-gradient(135deg, #fbbf24, #d97706)"
           to="/tasks/board"
-          search={{ status: 'COMPLETED' }}
+          search={{ status: 'IN_REVIEW' }}
         />
         <StatCard
           label="In Progress"
           value={t?.inProgressTasks ?? 0}
-          hint="Currently underway"
-          pill={t?.inProgressTasks ?? 0}
+          hint="Active team execution"
+          pill={`${t?.pendingTasks ?? 0} To Do`}
           pillBg="#fff7ed"
           pillColor="#ea580c"
           icon={Clock}
@@ -133,28 +164,28 @@ export function ManagerDashboardPage() {
           search={{ status: 'IN_PROGRESS' }}
         />
         <StatCard
-          label="Pending Review"
-          value={t?.inReviewTasks ?? 0}
-          hint="Awaiting your approval"
-          pill={t?.inReviewTasks ?? 0}
+          label="Overdue Risks"
+          value={t?.overdueTasks ?? 0}
+          hint={`${t?.criticalActiveTasks ?? 0} critical active`}
+          pill={t?.overdueTasks > 0 ? 'Escalate' : 'Clear'}
           pillBg="#fef2f2"
           pillColor="#dc2626"
           icon={AlertCircle}
           iconBg="linear-gradient(135deg, #ef4444, #dc2626)"
           to="/tasks/board"
-          search={{ status: 'IN_REVIEW' }}
+          search={{ overdueOnly: true }}
         />
         <StatCard
-          label="Overdue Tasks"
-          value={t?.overdueTasks ?? 0}
-          hint="Needs attention"
-          pill={`${t?.criticalActiveTasks ?? 0} Critical`}
-          pillBg="#fffbeb"
-          pillColor="#d97706"
-          icon={TrendingUp}
-          iconBg="linear-gradient(135deg, #fbbf24, #d97706)"
+          label="Delivered"
+          value={t?.completedTasks ?? 0}
+          hint={`of ${totalTasks} total tasks`}
+          pill={`${completionRate}%`}
+          pillBg="#ecfdf5"
+          pillColor="#059669"
+          icon={CheckCircle2}
+          iconBg="linear-gradient(135deg, #10b981, #059669)"
           to="/tasks/board"
-          search={{ overdueOnly: true }}
+          search={{ status: 'COMPLETED' }}
         />
       </div>
 
@@ -162,29 +193,40 @@ export function ManagerDashboardPage() {
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Your Projects</h2>
+              <h2 className="card-title">
+                Your Projects
+                <span className="dash-count-pill">{myProjects.data?.length ?? 0}</span>
+              </h2>
               <p className="card-subtitle">Completion progress across managed projects</p>
             </div>
-            <Link to="/workload" className="btn btn-secondary btn-sm">Team Workload</Link>
+            {canViewProjects && <Link to="/projects" className="btn btn-secondary btn-sm">All Projects</Link>}
           </div>
-          <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {(myProjects.data || []).slice(0, 4).map((proj) => (
-              <div key={proj.id} style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: 10 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <Link to="/projects/$projectId" params={{ projectId: String(proj.id) }} style={{ fontWeight: 600 }}>
-                    {proj.name}
-                  </Link>
-                  <ProjectStatusBadge status={proj.status} />
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 6 }}>
-                  {proj.completedTasks}/{proj.totalTasks} completed · {proj.memberCount} members
-                </div>
-                <ProgressBar value={proj.completionPercentage} />
+          <div className="card-body">
+            {canViewProjects ? (
+              <div className="dash-project-list">
+                {(myProjects.data || []).slice(0, 4).map((proj) => (
+                  <div key={proj.id} className="dash-project-item">
+                    <div className="dash-project-head">
+                      <Link to="/projects/$projectId" params={{ projectId: String(proj.id) }} className="dash-project-name">
+                        {proj.name}
+                      </Link>
+                      <ProjectStatusBadge status={proj.status} />
+                    </div>
+                    <div className="dash-project-meta">
+                      {proj.completedTasks}/{proj.totalTasks} completed · {proj.memberCount} members · Ends {formatDate(proj.endDate)}
+                    </div>
+                    <ProgressBar value={proj.completionPercentage} />
+                  </div>
+                ))}
+                {!myProjects.data?.length && (
+                  <div style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: 24 }}>
+                    No projects assigned yet.
+                  </div>
+                )}
               </div>
-            ))}
-            {!myProjects.data?.length && (
+            ) : (
               <div style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: 24 }}>
-                No projects assigned yet.
+                PROJECT_VIEW permission required to view projects.
               </div>
             )}
           </div>
@@ -193,27 +235,61 @@ export function ManagerDashboardPage() {
         <div className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Overall Performance</h2>
-              <p className="card-subtitle">Team task status breakdown</p>
+              <h2 className="card-title">{canViewWorkload ? 'Team Workload' : 'Task Breakdown'}</h2>
+              <p className="card-subtitle">
+                {canViewWorkload ? 'Active & overdue load per team member' : 'Status distribution across tasks'}
+              </p>
             </div>
-            <Link to="/tasks/board" className="btn btn-ghost btn-sm">Kanban</Link>
+            <Link to={canViewWorkload ? '/workload' : '/tasks/board'} className="btn btn-ghost btn-sm">
+              {canViewWorkload ? 'Full Report' : 'Board'}
+            </Link>
           </div>
           <div className="card-body">
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 12 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{completionRate}%</span>
-              <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 12 }}>
-                {t?.completedTasks ?? 0} / {totalTasks} completed
-              </span>
-            </div>
-            <StatusDonutChart segments={taskSegments} centerLabel="Tasks" />
+            {canViewWorkload && workloads.length > 0 ? (
+              <div className="dash-project-list">
+                {workloads.map((w) => {
+                  const pct = w.totalAssignedTasks ? (w.completedTasks / w.totalAssignedTasks) * 100 : 0;
+                  return (
+                    <div key={w.employeeId} className="dash-project-item">
+                      <div className="dash-project-head">
+                        <span className="dash-project-name" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <Users size={13} style={{ color: 'var(--color-primary)' }} />
+                          {w.employeeName}
+                        </span>
+                        <span style={{ fontSize: 11, fontWeight: 600, color: w.overdueTasks > 0 ? 'var(--color-danger)' : 'var(--color-text-muted)' }}>
+                          {w.overdueTasks > 0 ? `${w.overdueTasks} overdue` : `${w.inProgressTasks + w.pendingTasks} open`}
+                        </span>
+                      </div>
+                      <div className="dash-project-meta">
+                        {w.completedTasks}/{w.totalAssignedTasks} done · {w.inReviewTasks} in review
+                      </div>
+                      <ProgressBar value={pct} />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 14 }}>
+                  <span className="kpi-headline">{completionRate}%</span>
+                  <span style={{ color: 'var(--color-success)', fontWeight: 600, fontSize: 12 }}>
+                    {t?.completedTasks ?? 0} / {totalTasks} completed
+                  </span>
+                </div>
+                <StatusDonutChart segments={taskSegments} centerLabel="Tasks" />
+              </>
+            )}
           </div>
         </div>
       </div>
 
       <div className="card">
         <div className="card-header">
-          <h2 className="card-title">Tasks Awaiting Your Review</h2>
-          <Link to="/tasks/board" className="btn btn-ghost btn-sm">Open Kanban</Link>
+          <h2 className="card-title">
+            Tasks Awaiting Your Review
+            <span className="dash-count-pill">{reviewQueue.data?.content?.length ?? 0}</span>
+          </h2>
+          <Link to="/tasks/board" className="btn btn-ghost btn-sm">Open Board</Link>
         </div>
         <div className="table-wrapper">
           <table className="data-table">
@@ -234,7 +310,7 @@ export function ManagerDashboardPage() {
                     <Link to="/tasks/$taskId" params={{ taskId: String(task.id) }} style={{ fontWeight: 600 }}>
                       {task.title}
                     </Link>
-                    <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{task.taskKey}</div>
+                    <div className="cell-sub">{task.taskKey}</div>
                   </td>
                   <td>{task.projectName}</td>
                   <td>{task.assigneeName}</td>
@@ -242,14 +318,14 @@ export function ManagerDashboardPage() {
                   <td>{formatDate(task.dueDate)}</td>
                   <td>
                     <Link to="/tasks/$taskId" params={{ taskId: String(task.id) }} className="btn btn-primary btn-sm">
-                      Review
+                      {task.reviewerId === user?.id || hasPermission('TASK_APPROVE') ? 'Review' : 'View'}
                     </Link>
                   </td>
                 </tr>
               ))}
               {!reviewQueue.data?.content?.length && (
                 <tr>
-                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 32 }}>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--color-text-muted)', padding: 28 }}>
                     Review queue is clear.
                   </td>
                 </tr>

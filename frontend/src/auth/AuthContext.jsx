@@ -1,11 +1,29 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authApi } from '../api/services';
 import { accessApi } from '../api/accessApi';
-import { registerAuthFailureHandler, setAccessToken } from '../api/axiosInstance';
+import {
+  hasActiveTabSession,
+  markSessionActive,
+  refreshSession,
+  registerAuthFailureHandler,
+  setAccessToken,
+} from '../api/axiosInstance';
 
 const AuthContext = createContext(null);
 
-export function getHomePathForRole(role) {
+export function isLeadershipJobTitle(jobTitle) {
+  const t = (jobTitle || '').trim().toLowerCase();
+  if (!t) return false;
+  return (
+    t.includes('manager') ||
+    t.includes('product owner') ||
+    t.includes('scrum master') ||
+    t.includes('lead') ||
+    t.includes('business analyst')
+  );
+}
+
+export function getHomePathForRole(role, jobTitle) {
   switch (role) {
     case 'ADMIN':
       return '/admin/dashboard';
@@ -13,7 +31,7 @@ export function getHomePathForRole(role) {
       return '/manager/dashboard';
     case 'EMPLOYEE':
     default:
-      return '/employee/dashboard';
+      return isLeadershipJobTitle(jobTitle) ? '/manager/dashboard' : '/employee/dashboard';
   }
 }
 
@@ -24,6 +42,7 @@ export function AuthProvider({ children }) {
 
   const clearSession = useCallback(() => {
     setAccessToken(null);
+    markSessionActive(false);
     setUser(null);
     setAccess(null);
   }, []);
@@ -41,13 +60,22 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     registerAuthFailureHandler(clearSession);
-    authApi
-      .refresh()
+
+    // Never auto-login a fresh tab, reopened browser, or new Incognito window.
+    // Only restore session if this tab explicitly logged in before (survives F5).
+    if (!hasActiveTabSession()) {
+      setInitializing(false);
+      return;
+    }
+
+    refreshSession()
       .then(async (data) => {
         if (data?.accessToken && data?.user) {
           setAccessToken(data.accessToken);
           setUser(data.user);
           await loadAccess();
+        } else {
+          clearSession();
         }
       })
       .catch(() => {
@@ -61,17 +89,13 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     const data = await authApi.login({ email, password });
     setAccessToken(data.accessToken);
+    markSessionActive(true);
     setUser(data.user);
-    await loadAccess();
-    return data.user;
-  }, [loadAccess]);
-
-  const register = useCallback(async (payload) => {
-    const data = await authApi.register(payload);
-    setAccessToken(data.accessToken);
-    setUser(data.user);
-    await loadAccess();
-    return data.user;
+    const accessData = await loadAccess();
+    return {
+      ...data.user,
+      homeRoute: accessData?.homeRoute || getHomePathForRole(data.user.role, data.user.jobTitle),
+    };
   }, [loadAccess]);
 
   const logout = useCallback(async () => {
@@ -94,25 +118,18 @@ export function AuthProvider({ children }) {
     [access]
   );
 
-  const hasFeature = useCallback(
-    (code) => (access?.features ? Boolean(access.features[code]) : true),
-    [access]
-  );
-
   return (
     <AuthContext.Provider
       value={{
         user,
         access,
         menus: access?.menus || [],
-        homeRoute: access?.homeRoute || getHomePathForRole(user?.role),
+        homeRoute: access?.homeRoute || getHomePathForRole(user?.role, user?.jobTitle),
         initializing,
         isAuthenticated: Boolean(user),
         hasPermission,
-        hasFeature,
         refreshAccess: loadAccess,
         login,
-        register,
         logout,
         refreshUser,
       }}

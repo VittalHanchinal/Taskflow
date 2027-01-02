@@ -7,28 +7,25 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 public record CreateTaskRequest(
-        @NotNull(message = "Project ID is required")
-        Long projectId,
+                @NotNull(message = "Project ID is required") Long projectId,
 
-        @NotBlank(message = "Task title is required")
-        @Size(max = 180, message = "Task title must not exceed 180 characters")
-        String title,
+                @NotBlank(message = "Task title is required") @Size(max = 180, message = "Task title must not exceed 180 characters") String title,
 
-        @Size(max = 5000, message = "Description is too long")
-        String description,
+                @Size(max = 5000, message = "Description is too long") String description,
 
-        // Optional: leave null to place task in Unassigned pool so project members can Pick it
-        Long assigneeId,
+                // Optional: leave null to place task in Unassigned pool so project members can
+                // Pick it
+                Long assigneeId,
 
-        // Optional: defaults to creator / Project Manager
-        Long reviewerId,
+                // Optional: defaults to creator / Project Manager
+                Long reviewerId,
 
-        @NotNull(message = "Priority is required")
-        TaskPriority priority,
+                // Optional: set when creating a subtask under a parent task
+                Long parentTaskId,
 
-        @NotNull(message = "Start date is required")
-        LocalDate startDate,
+                @NotNull(message = "Priority is required") TaskPriority priority,
 
-        @NotNull(message = "Due date is required")
-        LocalDate dueDate
-) {}
+                @NotNull(message = "Start date is required") LocalDate startDate,
+
+                @NotNull(message = "Due date is required") LocalDate dueDate) {
+}

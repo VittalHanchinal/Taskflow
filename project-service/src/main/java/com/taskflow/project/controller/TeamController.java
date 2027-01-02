@@ -24,6 +24,7 @@ public class TeamController {
     }
 
     @GetMapping
+    @PreAuthorize("@perm.has('TEAM_VIEW')")
     public ResponseEntity<ApiResponse<List<TeamResponse>>> listTeams(
             @RequestParam(required = false) String search,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -31,6 +32,7 @@ public class TeamController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@perm.has('TEAM_VIEW')")
     public ResponseEntity<ApiResponse<TeamResponse>> getTeam(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthPrincipal actor) {
@@ -70,7 +72,20 @@ public class TeamController {
             @Valid @RequestBody AddTeamMemberRequest request,
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Member added to team", teamService.addMember(id, request.userId(), actor)));
+                .body(ApiResponse.ok(
+                        "Member added to team",
+                        teamService.addMember(id, request.userId(), request.teamRole(), actor)));
+    }
+
+    @PatchMapping("/{id}/members/{userId}/role")
+    @PreAuthorize("@perm.has('TEAM_EDIT')")
+    public ResponseEntity<ApiResponse<TeamMemberResponse>> updateMemberRole(
+            @PathVariable Long id,
+            @PathVariable Long userId,
+            @Valid @RequestBody UpdateTeamMemberRoleRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Team member role updated",
+                teamService.updateMemberRole(id, userId, request.teamRole())));
     }
 
     @DeleteMapping("/{id}/members/{userId}")
@@ -82,6 +97,14 @@ public class TeamController {
         return ResponseEntity.ok(ApiResponse.ok("Member removed from team", null));
     }
 
+    @GetMapping("/by-project/{projectId}")
+    @PreAuthorize("@perm.has('TEAM_VIEW')")
+    public ResponseEntity<ApiResponse<List<TeamResponse>>> getTeamsForProject(
+            @PathVariable Long projectId,
+            @AuthenticationPrincipal AuthPrincipal actor) {
+        return ResponseEntity.ok(ApiResponse.ok(teamService.getTeamsForProject(projectId, actor)));
+    }
+
     @PostMapping("/{id}/assign-project/{projectId}")
     @PreAuthorize("@perm.has('TEAM_ASSIGN_PROJECT')")
     public ResponseEntity<ApiResponse<Map<String, Integer>>> assignTeamToProject(
@@ -89,7 +112,16 @@ public class TeamController {
             @PathVariable Long projectId,
             @AuthenticationPrincipal AuthPrincipal actor) {
         return ResponseEntity.ok(ApiResponse.ok(
-                "Team members added to project",
+                "Team assigned to project",
                 teamService.assignTeamToProject(id, projectId, actor)));
+    }
+
+    @DeleteMapping("/{id}/assign-project/{projectId}")
+    @PreAuthorize("@perm.has('TEAM_ASSIGN_PROJECT')")
+    public ResponseEntity<ApiResponse<Void>> unassignTeamFromProject(
+            @PathVariable Long id,
+            @PathVariable Long projectId) {
+        teamService.unassignTeamFromProject(id, projectId);
+        return ResponseEntity.ok(ApiResponse.ok("Team removed from project", null));
     }
 }

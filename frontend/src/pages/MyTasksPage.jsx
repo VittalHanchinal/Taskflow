@@ -1,3 +1,4 @@
+import { Select } from '../components/CustomSelect';
 import { useEffect, useState } from 'react';
 import { Link, useSearch } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -70,20 +71,21 @@ export function MyTasksPage() {
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(0); }}
             />
-            <select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
+            <Select className="select" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }}>
               <option value="">All Statuses</option>
               <option value="TODO">To Do</option>
               <option value="IN_PROGRESS">In Progress</option>
-              <option value="IN_REVIEW">In Review</option>
+              <option value="IN_REVIEW">Code Review</option>
+              <option value="QA_TESTING">QA Testing</option>
               <option value="COMPLETED">Completed</option>
-            </select>
-            <select className="select" value={priority} onChange={(e) => { setPriority(e.target.value); setPage(0); }}>
+            </Select>
+            <Select className="select" value={priority} onChange={(e) => { setPriority(e.target.value); setPage(0); }}>
               <option value="">All Priorities</option>
               <option value="CRITICAL">Critical</option>
               <option value="HIGH">High</option>
               <option value="MEDIUM">Medium</option>
               <option value="LOW">Low</option>
-            </select>
+            </Select>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
               <input type="checkbox" checked={overdueOnly} onChange={(e) => { setOverdueOnly(e.target.checked); setPage(0); }} />
               Overdue only
@@ -143,7 +145,7 @@ export function MyTasksPage() {
                             Submit for Review
                           </button>
                         )}
-                        {(t.status === 'IN_REVIEW' || t.status === 'COMPLETED') && (
+                        {(t.status === 'IN_REVIEW' || t.status === 'QA_TESTING' || t.status === 'COMPLETED') && (
                           <Link to="/tasks/$taskId" params={{ taskId: String(t.id) }} className="btn btn-ghost btn-sm">
                             View
                           </Link>

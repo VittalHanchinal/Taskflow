@@ -5,7 +5,6 @@ import com.taskflow.auth.security.AuthPrincipal;
 import com.taskflow.auth.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,14 +21,6 @@ public class AuthController {
     public AuthController(AuthService authService, AccessMetadataService accessMetadataService) {
         this.authService = authService;
         this.accessMetadataService = accessMetadataService;
-    }
-
-    @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
-        AuthService.AuthResult result = authService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .header(HttpHeaders.SET_COOKIE, result.refreshCookie().toString())
-                .body(ApiResponse.ok("Account registered successfully", result.response()));
     }
 
     @PostMapping("/login")
@@ -70,21 +61,25 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok(accessMetadataService.getUserAccess(principal.userId())));
     }
 
-    @PutMapping("/me")
-    public ResponseEntity<ApiResponse<UserResponse>> updateProfile(
-            @AuthenticationPrincipal AuthPrincipal principal,
-            @Valid @RequestBody UpdateProfileRequest request) {
-        return ResponseEntity
-                .ok(ApiResponse.ok("Profile updated", authService.updateProfile(principal.userId(), request)));
+    @PostMapping("/activate")
+    public ResponseEntity<ApiResponse<Void>> activateAccount(
+            @Valid @RequestBody SetPasswordWithTokenRequest request) {
+        authService.activateAccount(request);
+        return ResponseEntity.ok(ApiResponse.ok("Account activated successfully. You can now sign in.", null));
     }
 
-    @PutMapping("/change-password")
-    public ResponseEntity<ApiResponse<Void>> changePassword(
-            @AuthenticationPrincipal AuthPrincipal principal,
-            @Valid @RequestBody ChangePasswordRequest request) {
-        ResponseCookie clearedCookie = authService.changePassword(principal.userId(), request);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, clearedCookie.toString())
-                .body(ApiResponse.ok("Password changed successfully. Please sign in again.", null));
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request);
+        return ResponseEntity.ok(ApiResponse.ok(
+                "If an active account exists with that email, a password reset link has been sent.", null));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<ApiResponse<Void>> resetPassword(
+            @Valid @RequestBody SetPasswordWithTokenRequest request) {
+        authService.resetPassword(request);
+        return ResponseEntity.ok(ApiResponse.ok("Password reset successfully. Please sign in with your new password.", null));
     }
 }

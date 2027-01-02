@@ -21,11 +21,20 @@ public record AuthPrincipal(
         return "ADMIN".equals(role);
     }
 
+    private static final Set<String> LEADERSHIP_ROLES = Set.of(
+            "PROJECT_MANAGER", "MANAGER", "PRODUCT_OWNER", "SCRUM_MASTER", "TEAM_LEAD");
+    private static final Set<String> DELIVERY_ROLES = Set.of(
+            "EMPLOYEE", "DEVELOPER", "DESIGNER", "TESTER");
+
     public boolean isProjectManager() {
-        return "PROJECT_MANAGER".equals(role);
+        return LEADERSHIP_ROLES.contains(role);
     }
 
     public boolean isEmployee() {
-        return "EMPLOYEE".equals(role);
+        return DELIVERY_ROLES.contains(role);
+    }
+
+    public boolean isTester() {
+        return "TESTER".equals(role);
     }
 }

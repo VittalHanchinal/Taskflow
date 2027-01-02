@@ -18,6 +18,7 @@ import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -31,25 +32,37 @@ public class JwtAndHeaderSanitizationFilter implements GlobalFilter, Ordered {
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
             "/api/v1/auth/login",
-            "/api/v1/auth/register",
             "/api/v1/auth/refresh",
+            "/api/v1/auth/activate",
+            "/api/v1/auth/forgot-password",
+            "/api/v1/auth/reset-password",
             "/actuator/health",
             "/actuator/info");
+
+    private final String gatewaySecret;
+
+    public JwtAndHeaderSanitizationFilter(
+            JwtTokenValidator tokenValidator,
+            ObjectMapper objectMapper,
+            @Value("${taskflow.gateway.secret}") String gatewaySecret) {
+        if (gatewaySecret == null || gatewaySecret.isBlank()) {
+            throw new IllegalStateException("GATEWAY_SECRET environment variable must be configured.");
+        }
+        this.tokenValidator = tokenValidator;
+        this.objectMapper = objectMapper;
+        this.gatewaySecret = gatewaySecret;
+    }
 
     private static final List<String> STRIPPED_HEADERS = List.of(
             "X-User-Id",
             "X-User-Email",
             "X-User-Role",
             "X-Auth-Verified",
-            "X-Internal-Service-Key");
+            "X-Internal-Service-Key",
+            "X-Gateway-Secret");
 
     private final JwtTokenValidator tokenValidator;
     private final ObjectMapper objectMapper;
-
-    public JwtAndHeaderSanitizationFilter(JwtTokenValidator tokenValidator, ObjectMapper objectMapper) {
-        this.tokenValidator = tokenValidator;
-        this.objectMapper = objectMapper;
-    }
 
     @Override
     public int getOrder() {
@@ -72,6 +85,7 @@ public class JwtAndHeaderSanitizationFilter implements GlobalFilter, Ordered {
         for (String header : STRIPPED_HEADERS) {
             sanitizedBuilder.headers(h -> h.remove(header));
         }
+        sanitizedBuilder.header("X-Gateway-Secret", gatewaySecret);
 
         // Allow CORS preflight and public endpoints
         if (request.getMethod() == HttpMethod.OPTIONS || PUBLIC_PATHS.contains(path)) {

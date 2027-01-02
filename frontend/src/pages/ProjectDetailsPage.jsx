@@ -1,8 +1,9 @@
+import { Select } from '../components/CustomSelect';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Edit2, KanbanSquare, Plus, Trash2, Users } from 'lucide-react';
-import { projectsApi, tasksApi, usersApi } from '../api/services';
+import { Edit2, FolderPlus, KanbanSquare, Layers, Plus, Trash2, Users, X } from 'lucide-react';
+import { projectsApi, tasksApi, teamsApi } from '../api/services';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/axiosInstance';
 import { PriorityBadge, ProjectStatusBadge, TaskStatusBadge } from '../components/Badges';
@@ -21,9 +22,9 @@ export function ProjectDetailsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [editForm, setEditForm] = useState(null);
-  const [selectedManagerId, setSelectedManagerId] = useState('');
+  const [selectedTeamId, setSelectedTeamId] = useState('');
 
-  const isAdmin = hasPermission('PROJECT_ASSIGN_PM');
+  const canAssignTeam = hasPermission('TEAM_ASSIGN_PROJECT');
   const canDelete = hasPermission('PROJECT_DELETE');
   const canCreateTask = hasPermission('TASK_CREATE');
 
@@ -31,18 +32,33 @@ export function ProjectDetailsPage() {
     queryKey: ['projects', projectId],
     queryFn: () => projectsApi.get(projectId),
   });
-  const managersQuery = useQuery({
-    queryKey: ['users', 'managers', 'active'],
-    queryFn: () => usersApi.list({ role: 'PROJECT_MANAGER', active: true, size: 100 }),
-    enabled: isAdmin,
+  const assignedTeamsQuery = useQuery({
+    queryKey: ['teams', 'by-project', projectId],
+    queryFn: () => teamsApi.byProject(projectId),
   });
-  const assignManagerMutation = useMutation({
-    mutationFn: (managerId) => projectsApi.assignManager(projectId, managerId),
-    onSuccess: () => {
-      setSelectedManagerId('');
-      setSuccess('Project manager updated successfully.');
+  const allTeamsQuery = useQuery({
+    queryKey: ['teams', 'list'],
+    queryFn: () => teamsApi.list(),
+    enabled: canAssignTeam,
+  });
+  const assignTeamMutation = useMutation({
+    mutationFn: (teamId) => teamsApi.assignToProject(teamId, projectId),
+    onSuccess: (res) => {
+      setSelectedTeamId('');
+      setSuccess(`Team assigned: ${res.added} member(s) added, ${res.skippedAlreadyMembers} already in project.`);
       setError('');
       queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['teams'] });
+    },
+    onError: (err) => setError(extractErrorMessage(err)),
+  });
+  const unassignTeamMutation = useMutation({
+    mutationFn: (teamId) => teamsApi.unassignFromProject(teamId, projectId),
+    onSuccess: () => {
+      setSuccess('Team removed from project.');
+      setError('');
+      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      queryClient.invalidateQueries({ queryKey: ['teams'] });
     },
     onError: (err) => setError(extractErrorMessage(err)),
   });
@@ -84,6 +100,9 @@ export function ProjectDetailsPage() {
   const project = projectQuery.data;
   const progress = progressQuery.data;
   const canManage = hasPermission('PROJECT_EDIT');
+  const assignedTeams = assignedTeamsQuery.data || [];
+  const assignedTeamIds = new Set(assignedTeams.map((t) => t.id));
+  const availableTeams = (allTeamsQuery.data || []).filter((t) => !assignedTeamIds.has(t.id));
 
   const startEdit = () => {
     setEditForm({
@@ -100,9 +119,14 @@ export function ProjectDetailsPage() {
     <div>
       <div className="page-header">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4, flexWrap: 'wrap' }}>
             <span className="badge badge-neutral">{project.projectCode}</span>
-            <ProjectStatusBadge status={project.status} />
+            <ProjectStatusBadge status={project.status} teamCount={assignedTeams.length} />
+            {assignedTeams.map((t) => (
+              <span key={t.id} className="badge badge-primary">
+                <Users size={11} /> {t.name}
+              </span>
+            ))}
           </div>
           <h1 className="page-title">{project.name}</h1>
           <p className="page-subtitle">
@@ -115,6 +139,9 @@ export function ProjectDetailsPage() {
           </Link>
           <Link to="/projects/$projectId/board" params={{ projectId }} className="btn btn-secondary">
             <KanbanSquare size={15} /> Task Board
+          </Link>
+          <Link to="/projects/$projectId/sprints" params={{ projectId }} className="btn btn-secondary">
+            <Layers size={15} /> Sprints
           </Link>
           {canManage && (
             <button className="btn btn-secondary" onClick={startEdit}><Edit2 size={15} /> Edit</button>
@@ -158,34 +185,81 @@ export function ProjectDetailsPage() {
               {project.description}
             </p>
           )}
-          {isAdmin && (
-            <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--color-border)', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
-              <div style={{ minWidth: 260, flex: 1, maxWidth: 380 }}>
-                <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>
-                  Assign / Change Project Manager
-                </label>
-                <select
-                  className="select"
-                  value={selectedManagerId}
-                  onChange={(e) => setSelectedManagerId(e.target.value)}
-                >
-                  <option value="">Current: {project.managerName}</option>
-                  {(managersQuery.data?.content || []).map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.fullName} ({m.email})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                className="btn btn-primary"
-                disabled={!selectedManagerId || assignManagerMutation.isPending}
-                onClick={() => assignManagerMutation.mutate(Number(selectedManagerId))}
-              >
-                {assignManagerMutation.isPending ? 'Updating...' : 'Assign Manager'}
-              </button>
+          <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--color-border)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <strong style={{ fontSize: 13.5 }}>Assigned Teams ({assignedTeams.length})</strong>
+              <Link to="/projects/$projectId/members" params={{ projectId }} style={{ fontSize: 12.5, fontWeight: 600 }}>
+                View all members →
+              </Link>
             </div>
-          )}
+            {assignedTeams.length > 0 ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: canAssignTeam ? 14 : 0 }}>
+                {assignedTeams.map((t) => (
+                  <div
+                    key={t.id}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      padding: '6px 10px',
+                      borderRadius: 9,
+                      background: 'var(--color-primary-soft)',
+                      border: '1px solid var(--color-primary-border)',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                    }}
+                  >
+                    <Users size={13} />
+                    <span>{t.name} ({t.memberCount})</span>
+                    {canAssignTeam && (
+                      <button
+                        type="button"
+                        onClick={() => unassignTeamMutation.mutate(t.id)}
+                        disabled={unassignTeamMutation.isPending}
+                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', display: 'inline-flex', color: 'var(--color-text-muted)', padding: 0 }}
+                        title="Remove team from project"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)', marginBottom: canAssignTeam ? 12 : 0 }}>
+                No team assigned to this project yet.
+              </div>
+            )}
+
+            {canAssignTeam && availableTeams.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 }}>
+                <div style={{ minWidth: 260, flex: 1, maxWidth: 380 }}>
+                  <label className="form-label" style={{ display: 'block', marginBottom: 6 }}>
+                    Assign a Team
+                  </label>
+                  <Select
+                    className="select"
+                    value={selectedTeamId}
+                    onChange={(e) => setSelectedTeamId(e.target.value)}
+                  >
+                    <option value="">Choose a team...</option>
+                    {availableTeams.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.memberCount} member(s) · Lead: {t.leadName || 'None'})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <button
+                  className="btn btn-primary"
+                  disabled={!selectedTeamId || assignTeamMutation.isPending}
+                  onClick={() => assignTeamMutation.mutate(Number(selectedTeamId))}
+                >
+                  <FolderPlus size={15} /> {assignTeamMutation.isPending ? 'Assigning...' : 'Assign Team'}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -201,13 +275,13 @@ export function ProjectDetailsPage() {
                 </div>
                 <div className="form-group">
                   <label className="form-label">Status</label>
-                  <select className="select" value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
-                    <option value="PLANNED">Planned</option>
+                  <Select className="select" value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                    <option value="PLANNED">Not Assigned / Not Started</option>
                     <option value="ACTIVE">Active</option>
                     <option value="ON_HOLD">On Hold</option>
                     <option value="COMPLETED">Completed</option>
                     <option value="CANCELLED">Cancelled</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
               <div className="form-group">
